@@ -1,0 +1,39 @@
+#!/bin/bash
+# Exercise the unmodified installer in a disposable filesystem on Omarchy.
+set -eu
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+HOME="$d" python3 -EsB deploy/desktop.py init 127.0.0.1/8 >/dev/null
+tar -xzf "$d/.local/share/x230-publisher/setup.tgz" -C "$d"
+mkdir -p "$d/etc"/{profile.d,init.d}
+echo init > "$d/init"
+echo 'Gentoo Base System release 2.18' > "$d/etc/gentoo-release"
+echo 'for sh in /etc/profile.d/*.sh; do . "$sh"; done' > "$d/etc/profile"
+printf 'root:x:0:0::/root:/bin/bash\ndev:x:1001:0::/home/dev:/bin/bash\n' > "$d/etc/passwd"
+printf 'root:x:0:\nseat:x:10:dev\n' > "$d/etc/group"
+cp /usr/bin/true "$d/etc/init.d/seatd"
+printf '%s\n' 'c1:12345:respawn:/sbin/agetty 38400 tty1 linux' \
+    'c2:2345:respawn:/sbin/agetty 38400 tty2 linux' > "$d/etc/inittab"
+bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
+    --ro-bind "$d/init" /proc/1/comm --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib --symlink usr/bin /bin \
+    --symlink usr/bin /sbin --symlink usr/lib /lib --symlink usr/lib /lib64 \
+    --bind "$d/etc" /etc --dir /run --tmpfs /usr/local --tmpfs /usr/sbin \
+    --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind /usr/bin/true /usr/sbin/rc-update \
+    --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
+    --ro-bind "$d/x230-setup" /test --tmpfs /tmp /bin/bash -eu <<'INNER'
+/test/install.sh
+grep -Fx 'c1:12345:respawn:/usr/local/lib/x230-kiosk/tty1 /sbin/agetty 38400 tty1 linux' /etc/inittab
+cp /etc/inittab /tmp/installed
+/test/install.sh
+cmp /tmp/installed /etc/inittab
+cd /usr/local/lib/x230-kiosk
+test "$(RUNLEVEL=1 ./tty1 /bin/echo tty1)" = tty1
+test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = "--autologin dev --noissue tty1"
+test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = tty1
+./install.sh disable
+cmp /etc/inittab inittab.original
+test ! -e /etc/profile.d/zz-x230-kiosk.sh
+sed -i /tty2/d /etc/inittab
+if /test/install.sh; then exit 1; fi
+test ! -e /etc/profile.d/zz-x230-kiosk.sh
+INNER

@@ -1,0 +1,15 @@
+#!/bin/sh
+# SysVinit supplies the original agetty command and arguments from inittab.
+# After logout or a failure, respawn a password prompt, never a login loop.
+getty=$1
+shift
+case ${RUNLEVEL:-} in
+    3|4|5)
+        if [ -r /etc/profile.d/zz-x230-kiosk.sh ] &&
+           [ -x /usr/local/lib/x230-kiosk/kiosk.py ] &&
+           mkdir /run/x230-kiosk-tty1 2>/dev/null; then
+            exec "$getty" --autologin dev --noissue "$@"
+        fi
+        ;;
+esac
+exec "$getty" "$@"

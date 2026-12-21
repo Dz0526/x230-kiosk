@@ -1,0 +1,14 @@
+[Unit]
+Description=Serve X230 home updates on the local network
+
+[Service]
+WorkingDirectory=%h/Work/x230-kiosk
+ExecStart=/usr/bin/python3 -EsB deploy/desktop.py serve
+Environment=PATH=/usr/bin
+NoNewPrivileges=yes
+UMask=0077
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=default.target

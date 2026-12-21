@@ -1,0 +1,8 @@
+Gentoo signet (gentoo.svg)
+© Gentoo Foundation and Lennart Andre Rolland
+CC BY-SA 2.5  https://creativecommons.org/licenses/by-sa/2.5/
+Original SVG, unmodified  https://www.gentoo.org/assets/img/logo/gentoo-signet.svg
+https://www.gentoo.org/inside-gentoo/artwork/gentoo-logo.html
+
+Google product icons  https://fonts.gstatic.com/s/i/productlogos/
+T3 Code icon  https://app.t3.codes/apple-touch-icon.png

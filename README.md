@@ -1,6 +1,83 @@
-# X230開発端末を起動する
+# X230 ホーム
 
-X230のGentooで、開発サーバーのURLを全画面ブラウザから開きます。最初はTTYで一般ユーザーとしてログインし、ランチャーを手動で実行します。起動時のログインを自動化する前に、X230で画面と入力を確認します。
+ThinkPad X230のGentooで、CageからChromeを起動します。画面いっぱいにブラウザを表示し、タブ、アドレスバー、戻るボタンを使えます。ホームの背景とアイコンは端末内に置いてあります。
+
+## 自動起動とLAN更新
+
+一度設定すると、電源を入れたときにTTY1で `dev` に自動ログインしてホームを開きます。Gentooの起動メッセージは残ります。**本体を操作できる人は、パスワードなしでブラウザのログイン済みアカウントも使えます。** 個人専用の端末で使ってください。
+
+前提はOpenRCとSysVinitのGentoo、既にCageとChromeを手動起動できるBashユーザー `dev`、Python 3.11以降です。未設定の場合は下記「1」〜「3」で手動起動を確認してから進みます。SSHやX230用のGitHub認証情報は不要です。
+
+### メインPCで配信を用意する
+
+Omarchyでこのリポジトリを `~/Work/x230-kiosk` に置きます。別の場所なら `deploy/x230-publisher.service` の `WorkingDirectory` を合わせます。Python 3、Git、Node.js、OpenSSL 3を使用します。LANのIPv4アドレスはDHCP予約などで固定します。
+
+```sh
+cd ~/Work/x230-kiosk
+python3 -B deploy/desktop.py init 192.168.11.11/24
+install -Dm644 deploy/x230-publisher.service ~/.config/systemd/user/x230-publisher.service
+systemctl --user daemon-reload
+systemctl --user enable --now x230-publisher.service
+```
+
+`init` は初回のみ実行します。現在の作業ツリーから最初の版を作り、初期設定用URLとSHA-256を表示します。URLは24時間有効です。再発行するときは `python3 -B deploy/desktop.py setup` を使います。旧URLは無効になります。設定用ファイルには更新先が入るので公開しないでください。
+
+配信サービスはメインPCのユーザーセッションで動き、指定したLANのアドレスとサブネットに限定します。TCP 53317番を使います。LocalSendなどが同じポートを使うときは `systemctl --user stop x230-publisher` で一時停止し、利用後に `systemctl --user start x230-publisher` で再開できます。鍵と配信データは `~/.local/share/x230-publisher/` にあります。秘密鍵をX230にコピーする必要はありません。
+
+### X230で一度だけ設定する
+
+作業を保存し、コンソールからrootで実行します。初回は自己署名証明書のため、以下の `URL` にメインPCに表示されたHTTPSのURLを指定し、**展開前に必ずメインPCのSHA-256と全桁照合**してください。
+
+```sh
+cd /root
+wget --no-check-certificate -O setup.tgz URL
+sha256sum setup.tgz
+```
+
+一致した場合だけ次へ進みます。
+
+```sh
+tar --no-same-owner -xzf setup.tgz && sh x230-setup/install.sh
+```
+
+`Ready.` が出たら `reboot` します。自動起動用のファイルは `/usr/local/lib/x230-kiosk/` に置きます。既存の `/opt/x230-kiosk` とChromeプロファイルは残します。
+
+- [OpenRCの標準的なinittab](https://github.com/OpenRC/openrc/blob/master/support/sysvinit/inittab) を想定しています。インストーラーはTTY1と復旧用TTY2の設定を確認して、初回の `/etc/inittab` を `/usr/local/lib/x230-kiosk/inittab.original` に保存します。対応していない構成では書き換えを中止します。
+- 通常起動時だけ、TTY1の [agetty](https://man7.org/linux/man-pages/man8/agetty.8.html) に `--autologin dev` を渡します。`/etc/profile.d/zz-x230-kiosk.sh` がTTY1の `dev` でのみセッションを起動します。Chrome終了時は通常のログイン画面に戻り、TTY1で再度 `dev` にログインすると再開します。
+- **コンソールは `Ctrl+Alt+F2`** です。ホームに戻るときは `Alt+F1` を押します。自動ログインをやめるときはTTY2でrootになり、`/usr/local/lib/x230-kiosk/install.sh disable` を実行してから再起動します。TTY1の変更を元に戻し、専用のログインフックを削除します。
+
+### 普段の更新と復旧
+
+1. メインPCのローカル `main` に `index.html`、`assets/`、`start-kiosk.sh` の変更をコミットします。配信サービスは約30秒ごとに確認し、構成ファイルとシェル、JavaScriptの構文を確認してから配信します。GitHubへのpushは不要です。未コミットの版を意図的に配信する場合のみ `python3 -B deploy/desktop.py publish` を実行します。
+2. X230は手元の版で起動し、裏で即時、その後5分ごとに確認します。失敗時は1分後に再試行します。専用の証明書で[HTTPS接続先を確認](https://docs.python.org/3/library/ssl.html#ssl.PROTOCOL_TLS_CLIENT)し、受信データのSHA-256と内容を確認してから `~/.local/share/x230-kiosk/current` を切り替えます。新しい起動スクリプトは次回起動時に `dev` の権限で実行されるため、配信元の変更は信頼できるものだけにします。
+3. ホーム表示中は30秒ごとに手元の版を確認します。入力やダイアログの操作がなく30秒以上経つとホームだけ再読み込みします。すぐに反映したいときはホームで `Ctrl+R` を押します。作業中の外部サイトやChrome自体は再起動しません。
+
+更新対象はホームのファイルとランチャーです。Gentoo、Chrome本体、更新処理自身、ログイン設定は対象外です。配信側のプログラムを変更したら `systemctl --user restart x230-publisher` で読み直します。X230側の更新処理や起動設定を変更した場合はセットアップ一式を再発行してインストールします。
+
+TTY2の `dev` で次のコマンドが使えます。
+
+```sh
+k=/usr/local/lib/x230-kiosk/kiosk.py
+"$k" status      # 現在の版と自動更新の状態
+"$k" update      # 今すぐ確認
+"$k" rollback    # 前の版に戻し、自動更新を一時停止
+"$k" resume      # 更新を再開し、今すぐ確認
+tail ~/.local/share/x230-kiosk/session.log
+```
+
+通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` で配信と復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
+
+## 手動起動で旧版を更新する場合
+
+作業を保存してChromeを終了します。旧版で終了できない場合は、`Ctrl+Alt+F1` でTTY1に戻り、次の手順のあとに再起動します。
+
+配布用の `home.tgz` は `x230-kiosk/` 以下にホームと起動スクリプトを収録しています。ダウンロードしたディレクトリで `sha256sum home.tgz` の結果を配布時の値と照合し、一致したらrootで展開します。
+
+```sh
+tar -xzf home.tgz -C /opt
+```
+
+以前と同じ一般ユーザーでログインし、`/opt/x230-kiosk/start-kiosk.sh` を実行します。既存のChromeプロファイルやPortageの設定はそのまま使えます。
 
 ## 1. X230にファイルを置く
 
@@ -11,7 +88,7 @@ tar -xzf x230-kiosk.tar.gz
 cd x230-kiosk
 ```
 
-`start-kiosk.sh` と `index.html` が同じディレクトリにあることを確認します。
+`start-kiosk.sh`、`index.html`、`assets/` が同じディレクトリにあることを確認します。
 
 ## 2. パッケージを入れる
 
@@ -42,14 +119,14 @@ printf '%s\n' 'www-client/google-chrome google-chrome' > /etc/portage/package.li
 画面を出すCage、画面と入力デバイスへのアクセスを扱うseatd、Chrome、日本語フォントを入れます。
 
 ```sh
-emerge --ask --getbinpkg gui-wm/cage::guru sys-auth/seatd media-libs/mesa www-client/google-chrome media-fonts/ipaex
+emerge --ask --getbinpkg gui-wm/cage::guru sys-auth/seatd media-libs/mesa sys-apps/dbus www-client/google-chrome media-fonts/ipaex
 rc-update add seatd default
 rc-service seatd start
 ```
 
 `emerge` が別のUSEフラグ変更を求めた場合は、表示されたパッケージと変更内容を確認します。
 
-## 3. 一般ユーザーで全画面を開く
+## 3. 一般ユーザーでホームを開く
 
 既存の一般ユーザーを使う場合は、`dev` をユーザー名に置き換えて `usermod` を実行します。rootしか使っていない場合は、先にユーザーを作ります。
 
@@ -69,6 +146,7 @@ usermod -aG seat dev
 ```sh
 install -Dm755 start-kiosk.sh /opt/x230-kiosk/start-kiosk.sh
 install -Dm644 index.html /opt/x230-kiosk/index.html
+install -Dm644 -t /opt/x230-kiosk/assets assets/*
 ```
 
 X230本体で `Alt+F2` を押し、TTY2に一般ユーザーでログインします。グループの変更後にログインすることで、新しい所属グループが有効になります。次を実行します。
@@ -77,7 +155,22 @@ X230本体で `Alt+F2` を押し、TTY2に一般ユーザーでログインし�
 /opt/x230-kiosk/start-kiosk.sh
 ```
 
-全画面で「X230 開発端末」と表示されます。X230から開けるWeb IDEのURLを入力します。Chromeのプロファイルは一般ユーザーの `~/.local/share/x230-kiosk/chrome` に保存されます。`XDG_DATA_HOME` を設定している場合は、そのディレクトリが使われます。
+## 4. ホームの使い方
+
+- アプリをクリックするか、ホームで各タイルの数字キーを押すと同じタブで開きます。別のタブで開くには `Ctrl` を押しながらクリックします。
+- `Alt+←` で戻り、`Alt+→` で進みます。`Alt+Home` でどのページからでもホームに戻れます。`F11` で全画面の表示を切り替えます。
+- `/` で検索欄に移動します。検索語を送信するとGoogleで検索します。開発サーバーのアドレスには `http://` または `https://` を付けてください。パスワードや接続トークンは入力しないでください。
+- 右上の風景ボタンでGentooの壁紙と富士山のドット絵を切り替えます。太陽・月ボタンでそれぞれのライトモードとダークモードを選べます。
+
+### ログイン
+
+右上の「ログイン」からGoogle、Amazon.co.jp、T3 Codeの公式サイトを開き、各サイトで認証します。[Kindle for Web](https://read.amazon.co.jp/) は日本のAmazonアカウントを使います。[T3 Code](https://app.t3.codes/) はメインPCのT3 Connectと同じアカウントでログインします。接続中はメインPCとT3 Codeのサーバーを起動しておきます。[T3 Codeのリモート接続ガイド](https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md)
+
+次回も同じLinuxユーザーで起動すると、Chromeが同じプロファイルのCookieとサイトデータを使います。セッションの有効期限や各サイトの設定によっては再ログインが必要です。ホームはパスワードを受け取らず、壁紙と表示モードの選択だけを保存します。
+
+プロファイルは `~/.local/share/x230-kiosk/chrome` に保存されます。`XDG_DATA_HOME` を設定した場合は `$XDG_DATA_HOME/x230-kiosk/chrome` が使われます。ログイン状態をほかの人と共有しないよう、専用ユーザーで運用してください。
+
+### Web IDEを開く
 
 開発サーバーがデスクトップの `127.0.0.1:8080` で待ち受けているなら、一般ユーザーで先にトンネルを開けます。`user@desktop` は実際のSSH接続先に置き換えます。
 
@@ -87,8 +180,12 @@ ssh -fN -o ExitOnForwardFailure=yes -L 127.0.0.1:8080:127.0.0.1:8080 user@deskto
 
 この場合、X230の画面に `http://127.0.0.1:8080` と入力します。
 
-## 4. コンソールに戻る
+## 5. 手動起動からコンソールに戻る
 
 `Ctrl+Alt+F1` でTTY1に戻ります。ブラウザ操作を再開するには `Alt+F2` でTTY2に切り替えます。ブラウザが先に閉じた場合は、起動したTTYに戻ります。
 
 Cageの起動が止まった場合は、TTYのエラーと `id`、`rc-service seatd status` の結果を確認します。
+
+## 画像
+
+壁紙と読書アイコンはこのホーム用に制作しました。紫の壁紙には、[Gentooのシンボル](https://www.gentoo.org/inside-gentoo/artwork/gentoo-logo.html)（© Gentoo Foundation and Lennart Andre Rolland、[CC BY-SA 2.5](https://creativecommons.org/licenses/by-sa/2.5/)）を重ねて表示しています。Googleのアイコンは[Googleのプロダクトアイコン](https://developers.google.com/workspace/drive/api/guides/branding)、T3 Codeのアイコンは[公式Webアプリ](https://app.t3.codes/apple-touch-icon.png)のものです。

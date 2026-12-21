@@ -3,102 +3,89 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-  <title>X230 開発端末</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      font-family: system-ui, "IPAexGothic", sans-serif;
-      color: #f0f2ec;
-      background: #151b16;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 1.5rem;
-    }
-    main {
-      width: min(100%, 42rem);
-      padding: clamp(1.5rem, 5vw, 3rem);
-      background: #202920;
-      border: 1px solid #455546;
-      border-radius: 12px;
-    }
-    h1 {
-      margin: 0 0 1.5rem;
-      font-size: clamp(1.6rem, 4vw, 2.3rem);
-      font-weight: 650;
-    }
-    label { display: block; margin-bottom: 0.55rem; }
-    .controls {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      gap: 0.65rem;
-    }
-    input, button {
-      font: inherit;
-      min-height: 3rem;
-      border: 1px solid #6e7d70;
-      border-radius: 6px;
-      padding: 0.65rem 0.9rem;
-    }
-    input { background: #111812; color: inherit; }
-    input::placeholder { color: #a4afa5; }
-    input[aria-invalid="true"] { border-color: #ffc1a8; }
-    button {
-      border-color: #caec9c;
-      background: #caec9c;
-      color: #172211;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    :focus-visible { outline: 2px solid #ddf6bf; outline-offset: 4px; }
-    p { margin: 0.8rem 0 0; color: #bec9bc; line-height: 1.6; }
-    #address-error { color: #ffc1a8; }
-    @media (max-width: 35rem) {
-      .controls { grid-template-columns: 1fr; }
-    }
-  </style>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>X230 ホーム</title>
+  <link rel="icon" href="assets/x230.svg">
+  <link rel="stylesheet" href="assets/home.css">
+  <script src="assets/home.js" defer></script>
 </head>
 <body>
   <main>
-    <h1>X230 開発端末</h1>
-    <form id="connect" novalidate>
-      <label for="address">開発サーバーのURL</label>
-      <div class="controls">
-        <input id="address" name="address" type="url" inputmode="url" autocomplete="off"
-               spellcheck="false" placeholder="http://127.0.0.1:8080" required
-               aria-describedby="address-hint address-error">
-        <button type="submit">開く</button>
-      </div>
-      <p id="address-hint">Macやデスクトップで動いているWeb IDEなどのURLを入力します。</p>
-      <p id="address-error" role="alert" hidden>http:// または https:// で始まるURLを入力してください。</p>
-    </form>
-  </main>
-  <script>
-    const form = document.getElementById('connect');
-    const address = document.getElementById('address');
-    const error = document.getElementById('address-error');
+    <header>
+      <h1><span>X230</span>ホーム</h1>
+      <button type="button" id="wallpaper" title="富士山の壁紙に切り替え" aria-label="富士山の壁紙に切り替え">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3"/>
+          <circle cx="9" cy="9.5" r="1.5"/>
+          <path d="m4 18 4-4 3 3 5-6 5 5"/>
+        </svg>
+      </button>
+      <button type="button" id="theme" title="ライトモードに切り替え" aria-label="ライトモードに切り替え">
+        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 14a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/>
+        </svg>
+      </button>
+      <button type="button" id="login" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>
+        ログイン
+      </button>
+    </header>
 
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      try {
-        const input = address.value.trim();
-        if (!/^https?:\/\//i.test(input)) throw new TypeError('Expected an HTTP URL');
-        const url = new URL(input);
-        if (url.username || url.password) throw new TypeError('URL contains credentials');
-        address.removeAttribute('aria-invalid');
-        error.hidden = true;
-        window.location.assign(url.href);
-      } catch {
-        address.setAttribute('aria-invalid', 'true');
-        error.hidden = false;
-        address.focus();
-      }
-    });
-  </script>
+    <div class="scene">
+      <time id="clock"></time>
+      <span id="date"></span>
+    </div>
+
+    <form id="connect" role="search">
+      <img src="assets/googleg.png" alt="" width="24" height="24">
+      <input id="address" type="text" autocomplete="off" spellcheck="false" autocapitalize="off"
+        placeholder="Google で検索、または URL を入力" aria-label="Google 検索または URL"
+        aria-describedby="address-error" aria-keyshortcuts="/" required>
+      <kbd>/</kbd>
+      <button type="submit" title="開く" aria-label="開く">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+    </form>
+    <p id="address-error" role="alert" hidden>URL を確認してください。ユーザー名やパスワードを含まない http:// または https:// のアドレスを使用できます。</p>
+
+    <nav aria-label="アプリ">
+      <a href="https://read.amazon.co.jp/"><img src="assets/kindle.svg" alt="">Kindle</a>
+      <a href="https://app.t3.codes/"><img src="assets/t3.png" alt="">T3 Code</a>
+      <a href="https://mail.google.com/"><img src="assets/gmail.png" alt="">Gmail</a>
+      <a href="https://drive.google.com/"><img src="assets/drive.png" alt="">Google ドライブ</a>
+      <a href="https://calendar.google.com/"><img src="assets/calendar.png" alt="">カレンダー</a>
+      <a href="https://docs.google.com/document/"><img src="assets/docs.png" alt="">ドキュメント</a>
+      <a href="https://docs.google.com/spreadsheets/"><img src="assets/sheets.png" alt="">スプレッドシート</a>
+      <a href="https://docs.google.com/presentation/"><img src="assets/slides.png" alt="">スライド</a>
+      <a href="https://meet.google.com/"><img src="assets/meet.png" alt="">Google Meet</a>
+      <a href="https://www.youtube.com/"><img src="assets/youtube.png" alt="">YouTube</a>
+    </nav>
+
+    <footer aria-label="Chrome のショートカット">
+      <span><kbd>Alt</kbd><kbd>←</kbd>戻る</span>
+      <span><kbd>Alt</kbd><kbd>→</kbd>進む</span>
+      <span><kbd>Alt</kbd><kbd>Home</kbd>ホーム</span>
+      <span><kbd>Ctrl</kbd><kbd>T</kbd>新しいタブ</span>
+      <span><kbd>F11</kbd>全画面</span>
+    </footer>
+  </main>
+
+  <dialog id="accounts" aria-labelledby="accounts-title">
+    <div class="heading">
+      <h2 id="accounts-title">ログイン</h2>
+      <button type="button" id="close" aria-label="閉じる" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p>各サービスの公式サイトでログインします。次回もこの Chrome プロファイルを使います。</p>
+    <a href="https://accounts.google.com/"><img src="assets/googleg.png" alt="">Google</a>
+    <a href="https://www.amazon.co.jp/gp/css/homepage.html"><img src="assets/kindle.svg" alt="">Amazon.co.jp（Kindle）</a>
+    <a href="https://app.t3.codes/"><img src="assets/t3.png" alt="">T3 Code</a>
+  </dialog>
 </body>
 </html>

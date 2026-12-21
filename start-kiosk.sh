@@ -20,9 +20,10 @@ else
 	die 'Install www-client/google-chrome.'
 fi
 
-app_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+app_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -L)
 page=$app_dir/index.html
-[ -r "$page" ] || die 'Keep index.html next to start-kiosk.sh.'
+[ -r "$page" ] && [ -r "$app_dir/assets/home.js" ] && [ -r "$app_dir/assets/home.css" ] ||
+	die 'Keep index.html and assets/ next to start-kiosk.sh.'
 
 umask 077
 profile_dir=${XDG_DATA_HOME:-$HOME/.local/share}/x230-kiosk/chrome
@@ -39,4 +40,4 @@ dbus-run-session -- cage -s -- "$browser" \
 	--no-first-run \
 	--no-default-browser-check \
 	--user-data-dir="$profile_dir" \
-	--kiosk "$page"
+	--homepage="$page" "$page"
