@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>X230 開発端末</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, "IPAexGothic", sans-serif;
+      color: #f0f2ec;
+      background: #151b16;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+    }
+    main {
+      width: min(100%, 42rem);
+      padding: clamp(1.5rem, 5vw, 3rem);
+      background: #202920;
+      border: 1px solid #455546;
+      border-radius: 12px;
+    }
+    h1 {
+      margin: 0 0 1.5rem;
+      font-size: clamp(1.6rem, 4vw, 2.3rem);
+      font-weight: 650;
+    }
+    label { display: block; margin-bottom: 0.55rem; }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.65rem;
+    }
+    input, button {
+      font: inherit;
+      min-height: 3rem;
+      border: 1px solid #6e7d70;
+      border-radius: 6px;
+      padding: 0.65rem 0.9rem;
+    }
+    input { background: #111812; color: inherit; }
+    input::placeholder { color: #a4afa5; }
+    input[aria-invalid="true"] { border-color: #ffc1a8; }
+    button {
+      border-color: #caec9c;
+      background: #caec9c;
+      color: #172211;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    :focus-visible { outline: 2px solid #ddf6bf; outline-offset: 4px; }
+    p { margin: 0.8rem 0 0; color: #bec9bc; line-height: 1.6; }
+    #address-error { color: #ffc1a8; }
+    @media (max-width: 35rem) {
+      .controls { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>X230 開発端末</h1>
+    <form id="connect" novalidate>
+      <label for="address">開発サーバーのURL</label>
+      <div class="controls">
+        <input id="address" name="address" type="url" inputmode="url" autocomplete="off"
+               spellcheck="false" placeholder="http://127.0.0.1:8080" required
+               aria-describedby="address-hint address-error">
+        <button type="submit">開く</button>
+      </div>
+      <p id="address-hint">Macやデスクトップで動いているWeb IDEなどのURLを入力します。</p>
+      <p id="address-error" role="alert" hidden>http:// または https:// で始まるURLを入力してください。</p>
+    </form>
+  </main>
+  <script>
+    const form = document.getElementById('connect');
+    const address = document.getElementById('address');
+    const error = document.getElementById('address-error');
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      try {
+        const input = address.value.trim();
+        if (!/^https?:\/\//i.test(input)) throw new TypeError('Expected an HTTP URL');
+        const url = new URL(input);
+        if (url.username || url.password) throw new TypeError('URL contains credentials');
+        address.removeAttribute('aria-invalid');
+        error.hidden = true;
+        window.location.assign(url.href);
+      } catch {
+        address.setAttribute('aria-invalid', 'true');
+        error.hidden = false;
+        address.focus();
+      }
+    });
+  </script>
+</body>
+</html>
