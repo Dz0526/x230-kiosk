@@ -35,9 +35,19 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
 	export XDG_RUNTIME_DIR="$kiosk_runtime_dir"
 fi
 
-dbus-run-session -- cage -s -- "$browser" \
+# Chrome resolves a plain path to a specific release. Use a file URL to keep
+# the current symlink intact on startup and when pressing Alt+Home.
+url=$(python3 -I -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$page")
+set -- dbus-run-session -- cage -s -- "$browser" \
 	--ozone-platform=wayland \
 	--no-first-run \
 	--no-default-browser-check \
 	--user-data-dir="$profile_dir" \
-	--homepage="$page" "$page"
+	--homepage="$url" "$url"
+
+power=/usr/local/lib/x230-kiosk/power.py
+if [ "$app_dir" = "$HOME/.local/share/x230-kiosk/current" ] && [ -r "$power" ]; then
+	/usr/bin/python3 -I "$power" "$@"
+else
+	"$@"
+fi

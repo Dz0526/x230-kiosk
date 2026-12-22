@@ -55,7 +55,7 @@ const apps = [...document.querySelectorAll('nav a')];
 apps.forEach((app, i) => app.setAttribute('aria-keyshortcuts', (i + 1) % 10));
 
 document.addEventListener('keydown', event => {
-  if (event.target === address || accounts.open || event.isComposing || event.repeat ||
+  if (event.target === address || document.querySelector('dialog[open]') || event.isComposing || event.repeat ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === '/') {
     event.preventDefault();
@@ -109,7 +109,7 @@ if (release) {
   for (const event of ['keydown', 'pointerdown', 'pointermove', 'visibilitychange']) {
     document.addEventListener(event, () => { idleSince = Date.now(); });
   }
-  const idle = () => !document.hidden && !accounts.open && !address.value &&
+  const idle = () => !document.hidden && !document.querySelector('dialog[open]') && !address.value &&
     document.activeElement !== address && Date.now() - idleSince >= 30000;
   setInterval(() => {
     if (!idle()) return;

@@ -6,6 +6,9 @@ trap 'rm -rf "$d"' EXIT
 HOME="$d" python3 -EsB deploy/desktop.py init 127.0.0.1/8 >/dev/null
 tar -xzf "$d/.local/share/x230-publisher/setup.tgz" -C "$d"
 mkdir -p "$d/etc"/{profile.d,init.d}
+mkdir "$d/etc/sudoers.d"
+printf '%s\n' 'root ALL=(ALL) ALL' '@includedir /etc/sudoers.d' > "$d/etc/sudoers"
+chmod 440 "$d/etc/sudoers"
 echo init > "$d/init"
 echo 'Gentoo Base System release 2.18' > "$d/etc/gentoo-release"
 echo 'for sh in /etc/profile.d/*.sh; do . "$sh"; done' > "$d/etc/profile"
@@ -20,6 +23,7 @@ bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
     --bind "$d/etc" /etc --dir /run --tmpfs /usr/local --tmpfs /usr/sbin \
     --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind /usr/bin/true /usr/sbin/rc-update \
     --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
+    --ro-bind /usr/bin/false /usr/bin/systemctl \
     --ro-bind "$d/x230-setup" /test --tmpfs /tmp /bin/bash -eu <<'INNER'
 /test/install.sh
 grep -Fx 'c1:12345:respawn:/usr/local/lib/x230-kiosk/tty1 /sbin/agetty 38400 tty1 linux' /etc/inittab
@@ -30,6 +34,17 @@ cd /usr/local/lib/x230-kiosk
 test "$(RUNLEVEL=1 ./tty1 /bin/echo tty1)" = tty1
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = "--autologin dev --noissue tty1"
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = tty1
+test ! -e /etc/sudoers.d/x230-kiosk-power
+/test/install.sh power
+/test/install.sh power
+cmp power.py /test/power.py
+visudo -c
+test "$(stat -c %a /etc/sudoers.d/x230-kiosk-power)" = 440
+test "$(cat /etc/sudoers.d/x230-kiosk-power)" = 'dev ALL=(root) NOPASSWD: /sbin/shutdown -h -P now, /sbin/shutdown -r now'
+./install.sh disable-power
+test ! -e /etc/sudoers.d/x230-kiosk-power
+test ! -e power.py
+cmp /tmp/installed /etc/inittab
 ./install.sh disable
 cmp /etc/inittab inittab.original
 test ! -e /etc/profile.d/zz-x230-kiosk.sh

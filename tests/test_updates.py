@@ -1,9 +1,11 @@
 """End-to-end update checks on loopback with a disposable main branch."""
 import http.client
 import io
+import os
 from pathlib import Path
 import shutil
 import ssl
+import subprocess
 from contextlib import closing
 import sys
 import tempfile
@@ -54,6 +56,18 @@ class Updates(unittest.TestCase):
         desktop.git("add", ".")
         desktop.git("-c", "user.email=test@example.com", "-c", "user.name=test",
                     "-c", "commit.gpgsign=false", "commit", "-qm", "Release")
+
+    @unittest.skipIf(os.getuid() == 0, "The kiosk intentionally refuses root")
+    def test_launcher_preserves_current_url(self):
+        # Chrome canonicalizes symlinks when given a plain filesystem path.
+        for name in ("cage", "google-chrome-stable", "dbus-run-session"):
+            exe = self.data / name
+            exe.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n')
+            exe.chmod(0o700)
+        env = {"PATH": f"{self.data}:{os.environ['PATH']}", "HOME": str(self.data)}
+        output = subprocess.check_output([self.data / "current/start-kiosk.sh"], env=env, text=True)
+        url = (self.data / "current/index.html").as_uri()
+        self.assertEqual(output.splitlines()[-2:], ["--homepage=" + url, url])
 
     def test_main_only_and_rollback(self):
         page = self.repo / "index.html"

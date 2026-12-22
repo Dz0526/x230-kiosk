@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src http://127.0.0.1:*; form-action 'none'; base-uri 'none'">
   <meta name="referrer" content="no-referrer">
   <title>X230 ホーム</title>
   <link rel="icon" href="assets/x230.svg">
   <link rel="stylesheet" href="assets/home.css">
   <script src="assets/home.js" defer></script>
+  <script src="assets/power.js" defer></script>
 </head>
 <body>
   <main>
@@ -33,6 +34,9 @@
       <button type="button" id="login" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>
         ログイン
+      </button>
+      <button type="button" id="power" aria-label="電源" title="電源" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.4 5.8a9 9 0 1 0 11.2 0"/></svg>
       </button>
     </header>
 
@@ -86,6 +90,30 @@
     <a href="https://accounts.google.com/"><img src="assets/googleg.png" alt="">Google</a>
     <a href="https://www.amazon.co.jp/gp/css/homepage.html"><img src="assets/kindle.svg" alt="">Amazon.co.jp（Kindle）</a>
     <a href="https://app.t3.codes/"><img src="assets/t3.png" alt="">T3 Code</a>
+  </dialog>
+
+  <dialog id="power-dialog" aria-labelledby="power-title" aria-describedby="power-message">
+    <div class="heading">
+      <h2 id="power-title">電源</h2>
+      <button type="button" id="power-close" aria-label="閉じる" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p id="power-message" role="status"></p>
+    <div id="power-options" hidden>
+      <button type="button" data-power="reboot">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.5 10a9 9 0 1 1 .5 6"/></svg>
+        再起動
+      </button>
+      <button type="button" data-power="poweroff">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.4 5.8a9 9 0 1 0 11.2 0"/></svg>
+        シャットダウン
+      </button>
+    </div>
+    <div id="power-actions" hidden>
+      <button type="button" id="power-cancel">キャンセル</button>
+      <button type="button" id="power-confirm"></button>
+    </div>
   </dialog>
 </body>
 </html>

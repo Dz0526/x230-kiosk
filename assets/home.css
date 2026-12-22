@@ -288,9 +288,46 @@ dialog img { width: 26px; }
   nav img { width: 30px; }
 }
 @media (max-width: 380px) {
-  h1 { font-size: 0; }
-  h1 span::after { margin-right: 0; }
   form { gap: 6px; }
   nav a { padding-left: 6px; gap: 5px; font-size: 12px; }
   input { font-size: 12px; }
+}
+
+#power { color: var(--text); }
+#power:is(:hover, :focus-visible) { color: var(--focus); }
+#power-message { margin-bottom: 0; }
+#power-options:not([hidden]), #power-actions:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 22px;
+}
+#power-options button, #power-actions button {
+  height: 46px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+#power-options button {
+  height: 98px;
+  flex-direction: column;
+  gap: 12px;
+}
+#power-options svg { width: 26px; height: 26px; }
+#power-options button:hover, #power-actions button:hover { background: var(--hover); }
+#power-actions #power-confirm {
+  color: white;
+  background: #af3141;
+  border: none;
+}
+#power-actions #power-confirm:hover { background: #952535; }
+@media (max-width: 460px) {
+  h1 { font-size: 0; }
+  h1 span::after { margin-right: 0; }
+  #login { padding: 0 9px; }
+  #power-dialog { padding: 16px; }
+}
+@media (max-width: 350px) {
+  #login { font-size: 0; gap: 0; }
+  #power-options button, #power-actions button { font-size: 13px; }
 }

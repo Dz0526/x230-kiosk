@@ -11,6 +11,53 @@ fail() { echo "X230: $*" >&2; exit 1; }
     [ "$(cat /proc/1/comm)" = init ] || fail 'Expected Gentoo with SysVinit and OpenRC.'
 cd "$(dirname "$0")"
 
+rule=/etc/sudoers.d/x230-kiosk-power
+policy='dev ALL=(root) NOPASSWD: /sbin/shutdown -h -P now, /sbin/shutdown -r now'
+check_rule() {
+    if [ -L "$rule" ] || { [ -e "$rule" ] && [ "$(cat "$rule")" != "$policy" ]; }; then
+        fail "Refusing to change an unrelated file: $rule"
+    fi
+}
+
+disable_power() {
+    check_rule
+    rm -f "$rule" "$base/power.py"
+}
+
+enable_power() {
+    [ -x "$base/kiosk.py" ] && [ "$(id -u dev)" -gt 0 ] ||
+        fail 'Install the dev kiosk first.'
+    [ -x /usr/bin/sudo ] && command -v visudo >/dev/null ||
+        fail 'Install app-admin/sudo first.'
+    [ -x /sbin/shutdown ] || fail 'Missing SysVinit shutdown.'
+    grep -Eq '^[[:space:]]*[@#]includedir[[:space:]]+/etc/sudoers.d/?[[:space:]]*$' /etc/sudoers ||
+        fail 'Check the /etc/sudoers.d includedir with visudo.'
+    [ -f power.py ] || fail 'Use the updated setup archive.'
+    check_rule
+    [ -d /etc/sudoers.d ] || install -d -m750 /etc/sudoers.d
+    visudo -cq || fail 'Fix the existing sudoers configuration first.'
+    tmp=$(mktemp /etc/sudoers.d/.x230-power.XXXXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    printf '%s\n' "$policy" > "$tmp"
+    chmod 440 "$tmp"
+    visudo -cqf "$tmp" || fail 'Invalid X230 sudoers rule.'
+    if [ "$(pwd -P)" != "$base" ]; then
+        install -m644 power.py "$base/power.py"
+        install -m755 install.sh "$base/install.sh"
+    fi
+    mv -f "$tmp" "$rule"
+    echo 'Power menu enabled. Start a fresh dev session on tty1.'
+}
+
+case ${1:-install} in
+    power) enable_power; exit 0 ;;
+    disable-power)
+        disable_power
+        echo 'Power menu disabled.'
+        exit 0
+        ;;
+esac
+
 # Only rewrite the getty prefix. Preserve options, runlevels and other consoles.
 tmp=$(mktemp /etc/.x230-inittab.XXXXXXXX)
 trap 'rm -f "$tmp"' EXIT
@@ -18,13 +65,14 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/power.py" ]; then disable_power; fi
         mv -f "$tmp" "$tab"
         rm -f "$hook"
         echo "Automatic login disabled. Reboot to return to the console."
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable]' ;;
+    *) fail 'Usage: install.sh [disable|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

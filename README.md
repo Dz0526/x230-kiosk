@@ -46,6 +46,26 @@ tar --no-same-owner -xzf setup.tgz && sh x230-setup/install.sh
 - 通常起動時だけ、TTY1の [agetty](https://man7.org/linux/man-pages/man8/agetty.8.html) に `--autologin dev` を渡します。`/etc/profile.d/zz-x230-kiosk.sh` がTTY1の `dev` でのみセッションを起動します。Chrome終了時は通常のログイン画面に戻り、TTY1で再度 `dev` にログインすると再開します。
 - **コンソールは `Ctrl+Alt+F2`** です。ホームに戻るときは `Alt+F1` を押します。自動ログインをやめるときはTTY2でrootになり、`/usr/local/lib/x230-kiosk/install.sh disable` を実行してから再起動します。TTY1の変更を元に戻し、専用のログインフックを削除します。
 
+### ホームからシャットダウン・再起動する
+
+ホーム右上の電源マークを押し、「シャットダウン」か「再起動」を選びます。作業を保存したことを確認して、赤いボタンを押すと実行します。確認中は `Esc` で取り消せます。外部サイトを開いているときは先に `Alt+Home` で戻ります。
+
+**初回だけX230側で権限の設定が必要です。** 自動起動版を使い、メインPCで `python3 -B deploy/desktop.py setup` を実行して新しいセットアップURLを取得します。X230で `Ctrl+Alt+F2` を押し、rootで以下を実行します。`URL` を表示されたアドレスに置き換えてください。初回セットアップの直後で新しい `x230-setup` を展開済みなら、ダウンロードと展開は省けます。
+
+```sh
+cd /root
+wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O power.tgz URL &&
+  tar --no-same-owner -xzf power.tgz
+command -v sudo || emerge --ask --getbinpkg app-admin/sudo
+sh x230-setup/install.sh power
+```
+
+`Power menu enabled.` が表示されたら、更新済みのホームで使えます。起動スクリプトも更新されるので、作業を保存して一度再起動してください。以前の版を使用中なら、メインPCと同じLANに接続して更新を受け取ってから再起動します。次からはオフラインでも使えます。
+
+- この設定で `dev` は [SysVinitのshutdown](https://manpages.debian.org/testing/sysvinit-core/shutdown.8.en.html) の `-h -P now` と `-r now` をパスワードなしで実行できます。[sudoers](https://man7.org/linux/man-pages/man5/sudoers.5.html) の専用ルールを追加するため、`dev` で動くほかのプログラムにもこの2つの権限が及びます。
+- 電源操作の受付はX230のTTY1で `dev` のセッションが動いている間だけです。端末内のループバックに限定し、セッションごとに生成したキーと、操作時にTTY1が表示されていることを確認します。メインPCの配信サーバーには電源を操作する機能はありません。
+- 電源機能だけを解除するには、X230のrootで `/usr/local/lib/x230-kiosk/install.sh disable-power` を実行します。専用の権限と電源用プログラムが削除されます。自動起動の解除時にも削除されます。
+
 ### 普段の更新と復旧
 
 1. メインPCのローカル `main` に `index.html`、`assets/`、`start-kiosk.sh` の変更をコミットします。配信サービスは約30秒ごとに確認し、構成ファイルとシェル、JavaScriptの構文を確認してから配信します。GitHubへのpushは不要です。未コミットの版を意図的に配信する場合のみ `python3 -B deploy/desktop.py publish` を実行します。
