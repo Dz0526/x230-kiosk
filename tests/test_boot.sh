@@ -45,10 +45,28 @@ test "$(RUNLEVEL=1 ./tty1 /bin/echo tty1)" = tty1
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = "--autologin dev --noissue tty1"
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = tty1
 test ! -e /etc/sudoers.d/x230-kiosk-power
+brightness_rule=/etc/udev/rules.d/99-x230-kiosk-brightness.rules
+/test/install.sh brightness
+/test/install.sh brightness
+cmp /test/brightness.py brightness.py
+cmp /test/99-x230-kiosk-brightness.rules "$brightness_rule"
+cmp /tmp/installed /etc/inittab
+cmp feed /tmp/original-feed
+test ! -e /etc/sudoers.d/x230-kiosk-power
+echo 'existing rule' > "$brightness_rule"
+if /test/install.sh brightness; then exit 1; fi
+if ./install.sh disable-brightness; then exit 1; fi
+grep -Fx 'existing rule' "$brightness_rule"
+cp /test/99-x230-kiosk-brightness.rules "$brightness_rule"
+./install.sh disable-brightness
+test ! -e "$brightness_rule"
+test ! -e brightness.py
 /test/install.sh power
 /test/install.sh power
+/test/install.sh brightness
 /test/install.sh updates
 cmp power.py /test/power.py
+cmp brightness.py /test/brightness.py
 python3 -I power.py /bin/true
 visudo -c
 test "$(stat -c %a /etc/sudoers.d/x230-kiosk-power)" = 440
@@ -58,6 +76,8 @@ test ! -e /etc/sudoers.d/x230-kiosk-power
 test ! -e power.py
 cmp /tmp/installed /etc/inittab
 ./install.sh disable
+test ! -e "$brightness_rule"
+test ! -e brightness.py
 cmp /etc/inittab inittab.original
 test ! -e /etc/profile.d/zz-x230-kiosk.sh
 sed -i /tty2/d /etc/inittab

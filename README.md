@@ -46,6 +46,25 @@ tar --no-same-owner -xzf setup.tgz && sh x230-setup/install.sh
 - 通常起動時だけ、TTY1の [agetty](https://man7.org/linux/man-pages/man8/agetty.8.html) に `--autologin dev` を渡します。`/etc/profile.d/zz-x230-kiosk.sh` がTTY1の `dev` でのみセッションを起動します。Chrome終了時は通常のログイン画面に戻り、TTY1で再度 `dev` にログインすると再開します。
 - **コンソールは `Ctrl+Alt+F2`** です。ホームに戻るときは `Alt+F1` を押します。自動ログインをやめるときはTTY2でrootになり、`/usr/local/lib/x230-kiosk/install.sh disable` を実行してから再起動します。TTY1の変更を元に戻し、専用のログインフックを削除します。
 
+### 内蔵画面の明るさを変える
+
+ホーム右上の太陽マークを押し、スライダー、左右の矢印キー、または「−」「＋」で調整します。変更は内蔵画面にすぐ反映され、ほかのタブに移っても有効です。`Esc` で閉じます。隣の白黒の丸でホームのライト・ダークを切り替えます。
+
+初回はメインPCで `python3 -B deploy/desktop.py setup` を実行します。X230で `Ctrl+Alt+F2` を押し、rootで次の `URL` を表示されたアドレスに置き換えて実行します。
+
+```sh
+cd /root
+wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O light.tgz URL &&
+  tar --no-same-owner -xzf light.tgz &&
+  sh x230-setup/install.sh brightness
+```
+
+`Brightness enabled.` が表示されたら、作業を保存して本体を再起動します。更新ボタンの設定も同時に行います。電源メニューの設定は維持されます。sudoの追加は不要です。
+
+- [Linuxのバックライト](https://docs.kernel.org/gpu/backlight.html)のうち `intel_backlight`、`acpi_video0`、`thinkpad_screen` の順で最初に見つかった機器を使います。ホームでは5〜100%に制限し、機器の段階に合わせて丸めます。設定画面を開いたときは値を読み取るだけです。
+- [udevルール](https://man7.org/linux/man-pages/man7/udev.7.html)で対象機器の `brightness` 属性の所有者を `dev` にします。`dev` で動くほかのプログラムもこの属性に書き込めます。ホームからの変更は本体のTTY1が表示されているときだけ、ログインごとの専用キーで受け付けます。
+- 調整できない場合は、X230で `ls -l /sys/class/backlight/*/brightness` を実行し、機器名と所有者を確認してください。解除はrootで `/usr/local/lib/x230-kiosk/install.sh disable-brightness` を実行して再起動します。
+
 ### バッテリー残量と充電状態
 
 ホーム右上の電池マークに残量を表示します。充電中は緑の稲妻が付き、充電が完了すると「充電完了」に変わります。バッテリー使用中は残量20%以下でオレンジ、10%以下で赤になります。残量が分からない場合は「—%」と表示します。

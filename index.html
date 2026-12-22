@@ -11,6 +11,7 @@
   <script src="assets/home.js" defer></script>
   <script src="assets/battery.js" defer></script>
   <script src="assets/session.js" defer></script>
+  <script src="assets/brightness.js" defer></script>
   <script src="assets/power.js" defer></script>
   <script src="assets/updates.js" defer></script>
 </head>
@@ -35,13 +36,16 @@
           <path d="m4 18 4-4 3 3 5-6 5 5"/>
         </svg>
       </button>
-      <button type="button" id="theme" title="ライトモードに切り替え" aria-label="ライトモードに切り替え">
-        <svg class="sun" viewBox="0 0 24 24" aria-hidden="true">
+      <button type="button" id="brightness" title="画面の明るさ" aria-label="画面の明るさ" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="4"/>
           <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
         </svg>
-        <svg class="moon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M21 14a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z"/>
+      </button>
+      <button type="button" id="theme" title="ライトモードに切り替え" aria-label="ライトモードに切り替え">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/>
         </svg>
       </button>
       <button type="button" id="login" aria-haspopup="dialog">
@@ -96,6 +100,31 @@
       <span><kbd>F11</kbd>全画面</span>
     </footer>
   </main>
+
+  <dialog id="brightness-dialog" aria-labelledby="brightness-title">
+    <div class="heading">
+      <h2 id="brightness-title">画面の明るさ</h2>
+      <button type="button" id="brightness-close" aria-label="閉じる" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="brightness-controls" hidden>
+      <div class="brightness-value">
+        <label for="brightness-range">内蔵ディスプレイ</label>
+        <output id="brightness-value" for="brightness-range"></output>
+      </div>
+      <div class="brightness-row">
+        <button type="button" id="brightness-down" aria-label="暗くする">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <input type="range" id="brightness-range" min="5" max="100" step="1" aria-labelledby="brightness-title">
+        <button type="button" id="brightness-up" aria-label="明るくする">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>
+        </button>
+      </div>
+    </div>
+    <p id="brightness-message" role="status"></p>
+  </dialog>
 
   <dialog id="accounts" aria-labelledby="accounts-title">
     <div class="heading">

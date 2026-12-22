@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Local X230 session. Only the first, offline package check runs as root."""
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import http.client
 import io
 import os
 from pathlib import Path
+import pwd
 import re
 import shutil
 import ssl
@@ -245,7 +247,12 @@ class UpdateServer(LocalServer):
 def run_session():
     updates = Updates()
     config = DATA / "update-session.js"
-    with serve(config, UpdateServer, updates):
+    with ExitStack() as services:
+        services.enter_context(serve(config, UpdateServer, updates))
+        if ((BASE / "brightness.py").is_file() and pwd.getpwuid(os.getuid()).pw_name == "dev"
+                and os.isatty(0) and os.ttyname(0) == "/dev/tty1"):
+            from brightness import BrightnessServer
+            services.enter_context(serve(DATA / "brightness-session.js", BrightnessServer))
         with subprocess.Popen([DATA / "current/start-kiosk.sh"]) as browser:
             threading.Thread(target=updates.poll, daemon=True).start()
             try:

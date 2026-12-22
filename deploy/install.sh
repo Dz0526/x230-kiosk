@@ -50,16 +50,43 @@ enable_power() {
     echo 'Power menu enabled. Start a fresh dev session on tty1.'
 }
 
+install_updates() {
+    [ -x "$base/kiosk.py" ] && [ -f "$base/server.crt" ] && [ -f "$base/feed" ] ||
+        fail 'Install the dev kiosk first.'
+    python3 -I kiosk.py check
+    install -m644 session.py home.zip "$base/"
+    install -m755 kiosk.py install.sh "$base/"
+    echo 'Update menu enabled. Start a fresh dev session on tty1.'
+}
+
+backlight=99-x230-kiosk-brightness.rules
+udev_rule=/etc/udev/rules.d/$backlight
+check_backlight_rule() {
+    if [ -L "$udev_rule" ] || { [ -e "$udev_rule" ] && ! cmp -s "$1" "$udev_rule"; }; then
+        fail "Refusing to change an unrelated file: $udev_rule"
+    fi
+}
+
+enable_brightness() {
+    [ -f brightness.py ] && [ -f "$backlight" ] || fail 'Use the new setup archive.'
+    [ "$(id -u dev)" -gt 0 ] && [ -x /bin/chown ] || fail 'Check dev and /bin/chown.'
+    check_backlight_rule "$backlight"
+    install_updates
+    install -m644 brightness.py "$backlight" "$base/"
+    install -Dm644 "$backlight" "$udev_rule"
+    echo 'Brightness enabled. Reboot to apply the backlight permissions.'
+}
+
+disable_brightness() {
+    check_backlight_rule "$base/$backlight"
+    rm -f "$udev_rule" "$base/brightness.py" "$base/$backlight"
+    echo 'Brightness disabled. Reboot to reset the backlight permissions.'
+}
+
 case ${1:-install} in
-    updates)
-        [ -x "$base/kiosk.py" ] && [ -f "$base/server.crt" ] && [ -f "$base/feed" ] ||
-            fail 'Install the dev kiosk first.'
-        python3 -I kiosk.py check
-        install -m644 session.py home.zip "$base/"
-        install -m755 kiosk.py install.sh "$base/"
-        echo 'Update menu enabled. Start a fresh dev session on tty1.'
-        exit 0
-        ;;
+    updates) install_updates; exit 0 ;;
+    brightness) enable_brightness; exit 0 ;;
+    disable-brightness) disable_brightness; exit 0 ;;
     power) enable_power; exit 0 ;;
     disable-power)
         disable_power
@@ -75,6 +102,7 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/brightness.py" ]; then disable_brightness; fi
         if [ -f "$base/power.py" ]; then disable_power; fi
         mv -f "$tmp" "$tab"
         rm -f "$hook"
@@ -82,7 +110,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|updates|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|updates|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

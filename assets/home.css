@@ -114,13 +114,12 @@ svg {
   stroke-linejoin: round;
 }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-#theme, #wallpaper { color: var(--muted); }
+#theme, #wallpaper, #brightness { color: var(--muted); }
 :root:not(.fuji) header button {
   background: var(--panel);
   border-radius: 22px;
   border: 1px solid var(--line);
 }
-.light .sun, :root:not(.light) .moon { display: none; }
 #login {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -237,7 +236,7 @@ nav a::before {
 nav img { width: clamp(36px, 6vh, 44px); height: auto; }
 nav a:is(:hover,:focus-visible)::before { color: var(--focus); }
 button:hover, :root header button:hover, #login:hover, a:hover { background: var(--hover); }
-#theme:hover, #wallpaper:hover, form button:hover { color: var(--text); }
+#theme:hover, #wallpaper:hover, #brightness:hover, form button:hover { color: var(--text); }
 nav a:hover { border-color: var(--muted); }
 footer {
   justify-content: center;
@@ -281,6 +280,28 @@ dialog a {
 }
 dialog a::after { content: "→"; margin-left: auto; color: var(--muted); }
 dialog img { width: 26px; }
+.brightness-value, .brightness-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.brightness-value label { color: var(--muted); font-size: 14px; }
+#brightness-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.brightness-row button { background: var(--panel); border: 1px solid var(--line); border-radius: 50%; }
+.brightness-row button:enabled:hover { background: var(--hover); }
+#brightness-range {
+  height: 38px;
+  accent-color: var(--focus);
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+}
+#brightness-range:focus-visible { outline: 2px solid var(--focus); border-radius: 10px; }
+#brightness-range:disabled { cursor: default; }
+#brightness-message { margin-bottom: 0; }
+#brightness-message:empty { display: none; }
 @media (max-height: 590px) {
   main { gap: 11px; padding-top: 12px; }
   .scene { height: 26vh; }
@@ -292,11 +313,13 @@ dialog img { width: 26px; }
   nav a { font-size: 13px; }
   .scene { height: 18vw; }
 }
+@media (max-width: 730px) {
+  #battery-state { display: none; }
+}
 @media (max-width: 660px) {
   main { width: 92%; padding-top: 14px; gap: 13px; }
   header { gap: 6px; }
   #battery { gap: 4px; margin-right: 3px; }
-  #battery-state { display: none; }
   .scene { height: 136px; }
   :root:not(.fuji) .scene::after { height: 56%; right: 5%; }
   .fuji .scene {
@@ -388,16 +411,16 @@ dialog img { width: 26px; }
   border: none;
 }
 #power-actions #power-confirm:hover { background: #952535; }
-@media (max-width: 570px) {
+@media (max-width: 610px) {
   h1 { font-size: 0; }
   h1 span::after { margin-right: 0; }
   #login { padding: 0 9px; }
-  #power-dialog, #update-dialog { padding: 16px; }
+  #power-dialog, #update-dialog, #brightness-dialog { padding: 16px; }
 }
-@media (max-width: 500px) {
+@media (max-width: 540px) {
   #login { font-size: 0; gap: 0; }
 }
-@media (max-width: 435px) {
+@media (max-width: 485px) {
   header { position: relative; }
   h1 { align-self: flex-start; }
   h1 span { font-size: 19px; }
@@ -409,7 +432,9 @@ dialog img { width: 26px; }
 @media (max-width: 405px) {
   #update-actions button { flex-basis: 100%; }
 }
-@media (max-width: 350px) {
-  header { gap: 3px; }
+@media (max-width: 380px) {
+  header { gap: 3px; min-height: 38px; }
+  header button { min-width: 32px; height: 32px; }
+  #login { padding: 0; }
   #power-options button, #power-actions button { font-size: 13px; }
 }

@@ -1,0 +1,2 @@
+# Only the X230 internal backlight, never keyboard LEDs or external displays.
+ACTION=="add", SUBSYSTEM=="backlight", KERNEL=="intel_backlight|acpi_video0|thinkpad_screen", RUN+="/bin/chown dev /sys/class/backlight/%k/brightness"
