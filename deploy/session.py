@@ -4,6 +4,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 import secrets
+import select
+import socket
 import sys
 import threading
 
@@ -21,12 +23,29 @@ def serve(path, server_type, *args):
         print(f"X230 {path.stem} unavailable:", exc, file=sys.stderr, flush=True)
         yield
         return
+    # Wait for a real request or shutdown instead of waking each service twice
+    # a second to poll the HTTPServer shutdown flag.
     with server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        reader, writer = socket.socketpair()
+
+        def listen():
+            while True:
+                ready, _, _ = select.select([server, reader], [], [], server.idle_timeout)
+                if reader in ready:
+                    break
+                if server in ready:
+                    server.handle_request()
+                else:
+                    server.on_idle()
+
+        worker = threading.Thread(target=listen, daemon=True)
+        worker.start()
         try:
             yield
         finally:
-            server.shutdown()
+            writer.close()
+            worker.join()
+            reader.close()
             path.unlink(missing_ok=True)
 
 
@@ -60,9 +79,15 @@ class Handler(BaseHTTPRequestHandler):
 
 class LocalServer(HTTPServer):
     """Each service gets its own port and capability for this login."""
+    handler = Handler
+    idle_timeout = None
+
     def __init__(self):
-        super().__init__(("127.0.0.1", 0), Handler)
+        super().__init__(("127.0.0.1", 0), self.handler)
         self.key = secrets.token_hex(32).encode("ascii")
+
+    def on_idle(self):
+        """Called by serve() only for services with an idle timeout."""
 
     def get_request(self):
         sock, address = super().get_request()

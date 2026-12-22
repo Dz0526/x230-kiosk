@@ -8,6 +8,8 @@
   const down = document.getElementById('brightness-down');
   const up = document.getElementById('brightness-up');
   const message = document.getElementById('brightness-message');
+  const saver = document.getElementById('saver');
+  const option = document.getElementById('saver-option');
   const errors = {
     setup: '初回は X230 の root で最新のセットアップから sh x230-setup/install.sh brightness を実行します。設定済みなら、本体を再起動してください。',
     missing: '内蔵画面のバックライトが見つかりません。X230 のディスプレイ設定を確認してください。',
@@ -43,8 +45,27 @@
 
   function failed(error) {
     controls.hidden = true;
+    option.hidden = true;
     message.textContent = Object.values(errors).includes(error.message) ? error.message : errors.device;
   }
+
+  saver.addEventListener('change', async () => {
+    const id = generation;
+    const action = saver.checked ? 'saver/on' : 'saver/off';
+    saver.disabled = true;
+    flush();
+    while (writing) await writing;
+    if (id !== generation) return;
+    range.disabled = up.disabled = down.disabled = true;
+    writing = request(action).then(data => {
+      if (generation !== id) return;
+      saver.checked = data.saver;
+      saver.disabled = !data.writable;
+      show(data.percent, data.writable);
+    }).catch(error => {
+      if (generation === id) failed(error);
+    }).finally(() => { writing = null; });
+  });
 
   // Only one write in flight. Keep the last drag position, including on close.
   function flush() {
@@ -84,6 +105,7 @@
   document.getElementById('brightness').addEventListener('click', async () => {
     const id = ++generation;
     controls.hidden = true;
+    option.hidden = true;
     message.textContent = '明るさを確認中…';
     dialog.showModal();
     try {
@@ -96,6 +118,9 @@
       if (id !== generation) return;
       step = data.step;
       range.min = data.minimum;
+      option.hidden = typeof data.saver !== 'boolean';
+      saver.checked = !!data.saver;
+      saver.disabled = !data.writable;
       show(data.percent, data.writable);
       if (data.writable) range.focus();
     } catch (error) {

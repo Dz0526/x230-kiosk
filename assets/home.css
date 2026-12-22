@@ -66,6 +66,7 @@ header, h1, .heading, form, footer, footer span, dialog a, button {
   align-items: center;
 }
 header, .heading { gap: 12px; }
+header { white-space: nowrap; }
 h1 {
   margin-right: auto;
   font-size: 14px;
@@ -120,7 +121,7 @@ svg {
   border-radius: 22px;
   border: 1px solid var(--line);
 }
-#login {
+#login, #terminal {
   background: var(--panel);
   border: 1px solid var(--line);
   padding: 0 15px;
@@ -302,6 +303,18 @@ dialog img { width: 26px; }
 #brightness-range:disabled { cursor: default; }
 #brightness-message { margin-bottom: 0; }
 #brightness-message:empty { display: none; }
+#saver-option:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 18px;
+  font-size: 14px;
+  cursor: pointer;
+}
+#saver { width: 17px; height: 17px; flex: none; margin: 2px 0 0; accent-color: var(--focus); }
+#saver-option small { display: block; color: var(--muted); margin-top: 6px; line-height: 1.6; }
 @media (max-height: 590px) {
   main { gap: 11px; padding-top: 12px; }
   .scene { height: 26vh; }
@@ -313,7 +326,7 @@ dialog img { width: 26px; }
   nav a { font-size: 13px; }
   .scene { height: 18vw; }
 }
-@media (max-width: 730px) {
+@media (max-width: 805px) {
   #battery-state { display: none; }
 }
 @media (max-width: 660px) {
@@ -336,7 +349,7 @@ dialog img { width: 26px; }
   nav a { flex-direction: row; min-height: 68px; justify-content: start; padding-left: 8%; }
   nav img { width: 30px; }
 }
-@media (max-width: 380px) {
+@media (max-width: 435px) {
   form { gap: 6px; }
   nav a { padding-left: 6px; gap: 5px; font-size: 12px; }
   input { font-size: 12px; }
@@ -411,16 +424,45 @@ dialog img { width: 26px; }
   border: none;
 }
 #power-actions #power-confirm:hover { background: #952535; }
-@media (max-width: 610px) {
+#terminal-controls label, #terminal-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 10px;
+}
+#terminal-controls select {
+  font: inherit;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+#terminal-controls button {
+  margin-top: 10px;
+  width: 100%;
+  height: 50px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0 15px;
+}
+#terminal-controls button:enabled:hover { background: var(--hover); }
+#terminal-controls span { margin-left: auto; color: var(--muted); font-size: 13px; }
+#terminal-controls button:enabled::after { content: "↗"; color: var(--focus); }
+@media (max-width: 940px) {
+  #terminal { font-size: 0; gap: 0; padding: 0; }
+}
+@media (max-width: 730px) {
   h1 { font-size: 0; }
   h1 span::after { margin-right: 0; }
   #login { padding: 0 9px; }
-  #power-dialog, #update-dialog, #brightness-dialog { padding: 16px; }
+  #terminal-dialog, #power-dialog, #update-dialog, #brightness-dialog { padding: 16px; }
 }
-@media (max-width: 540px) {
+@media (max-width: 600px) {
   #login { font-size: 0; gap: 0; }
 }
-@media (max-width: 485px) {
+@media (max-width: 540px) {
   header { position: relative; }
   h1 { align-self: flex-start; }
   h1 span { font-size: 19px; }
@@ -432,9 +474,13 @@ dialog img { width: 26px; }
 @media (max-width: 405px) {
   #update-actions button { flex-basis: 100%; }
 }
-@media (max-width: 380px) {
+@media (max-width: 435px) {
   header { gap: 3px; min-height: 38px; }
-  header button { min-width: 32px; height: 32px; }
+  header button { min-width: 30px; height: 30px; }
   #login { padding: 0; }
   #power-options button, #power-actions button { font-size: 13px; }
+}
+@media (max-width: 340px) {
+  header { gap: 1px; }
+  #battery .bolt { display: none; }
 }

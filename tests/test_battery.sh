@@ -18,7 +18,7 @@ set -eu
 meter="$HOME/.local/share/x230-kiosk/battery-status.js"
 pack=/sys/class/power_supply/BAT1
 expect() {
-    for _ in {1..55}; do
+    for _ in {1..125}; do
         if grep -qF "$1" "$meter" 2>/dev/null; then echo "$1"; return; fi
         sleep .1
     done

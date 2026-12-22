@@ -249,8 +249,12 @@ def run_session():
     config = DATA / "update-session.js"
     with ExitStack() as services:
         services.enter_context(serve(config, UpdateServer, updates))
-        if ((BASE / "brightness.py").is_file() and pwd.getpwuid(os.getuid()).pw_name == "dev"
-                and os.isatty(0) and os.ttyname(0) == "/dev/tty1"):
+        local = (pwd.getpwuid(os.getuid()).pw_name == "dev" and
+                 os.isatty(0) and os.ttyname(0) == "/dev/tty1")
+        if local and (BASE / "terminal.py").is_file():
+            from terminal import TerminalServer
+            services.enter_context(serve(DATA / "terminal-session.js", TerminalServer))
+        if local and (BASE / "brightness.py").is_file():
             from brightness import BrightnessServer
             services.enter_context(serve(DATA / "brightness-session.js", BrightnessServer))
         with subprocess.Popen([DATA / "current/start-kiosk.sh"]) as browser:

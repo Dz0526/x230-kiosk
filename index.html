@@ -11,6 +11,7 @@
   <script src="assets/home.js" defer></script>
   <script src="assets/battery.js" defer></script>
   <script src="assets/session.js" defer></script>
+  <script src="assets/terminal.js" defer></script>
   <script src="assets/brightness.js" defer></script>
   <script src="assets/power.js" defer></script>
   <script src="assets/updates.js" defer></script>
@@ -47,6 +48,13 @@
           <circle cx="12" cy="12" r="9"/>
           <path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/>
         </svg>
+      </button>
+      <button type="button" id="terminal" aria-haspopup="dialog" title="ターミナル" aria-label="ターミナル">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3"/>
+          <path d="m6 9 3 3-3 3m6 0h5"/>
+        </svg>
+        ターミナル
       </button>
       <button type="button" id="login" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>
@@ -101,6 +109,26 @@
     </footer>
   </main>
 
+  <dialog id="terminal-dialog" aria-labelledby="terminal-title" closedby="none">
+    <div class="heading">
+      <h2 id="terminal-title" tabindex="-1" autofocus>ターミナル</h2>
+      <button type="button" id="terminal-close" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p id="terminal-message" role="status"></p>
+    <div id="terminal-controls" hidden>
+      <label for="terminal-slot">セッション
+        <select id="terminal-slot" aria-label="セッション番号">
+          <option>1</option><option>2</option><option>3</option><option>4</option>
+        </select>
+      </label>
+      <button type="button" data-target="local"><b>X230</b><span>この端末 · dev</span></button>
+      <button type="button" data-target="omarchy"><b>Omarchy</b><span>SSH</span></button>
+      <button type="button" data-target="macbook"><b>MacBook</b><span>SSH</span></button>
+    </div>
+  </dialog>
+
   <dialog id="brightness-dialog" aria-labelledby="brightness-title" closedby="none">
     <div class="heading">
       <h2 id="brightness-title" tabindex="-1" autofocus>画面の明るさ</h2>
@@ -123,6 +151,12 @@
         </button>
       </div>
     </div>
+    <label id="saver-option" hidden>
+      <input type="checkbox" id="saver">
+      <span>バッテリー使用時に自動で暗くする
+        <small>電源を抜くと、35%より明るい場合だけ35%に下げます。手動の調整を優先します。</small>
+      </span>
+    </label>
     <p id="brightness-message" role="status"></p>
   </dialog>
 

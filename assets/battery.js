@@ -73,7 +73,7 @@
           return;
         }
       }
-      if (!document.hidden) timer = setTimeout(readLocal, misses ? 1000 : 3000);
+      if (!document.hidden) timer = setTimeout(readLocal, misses ? 1000 : 10000);
     };
     document.head.append(script);
   }

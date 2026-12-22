@@ -153,7 +153,7 @@ while os.getppid() == int(sys.argv[2]):
             )
             staged.replace(target)
         previous = value
-    time.sleep(3)
+    time.sleep(10)
 PY
 	battery_pid=$!
 	power=/usr/local/lib/x230-kiosk/power.py

@@ -55,8 +55,45 @@ install_updates() {
         fail 'Install the dev kiosk first.'
     python3 -I kiosk.py check
     install -m644 session.py home.zip "$base/"
+    if [ -f "$base/brightness.py" ]; then install -m644 brightness.py "$base/"; fi
     install -m755 kiosk.py install.sh "$base/"
     echo 'Update menu enabled. Start a fresh dev session on tty1.'
+}
+
+terminal_rule() {
+    path=/etc/portage/$1/x230-terminal
+    if [ -L "$path" ] || { [ -e "$path" ] && [ "$(cat "$path")" != "$2" ]; }; then
+        fail "Refusing to change an unrelated file: $path"
+    fi
+    if [ ! -e "$path" ]; then
+        mkdir -p "/etc/portage/$1"
+        echo "Adding $path ($2)"
+        printf '%s\n' "$2" > "$path"
+    fi
+}
+
+enable_terminal() {
+    [ -f terminal.py ] || fail 'Use the new setup archive.'
+    [ -x "$base/kiosk.py" ] && [ -f "$base/server.crt" ] && [ -f "$base/feed" ] ||
+        fail 'Install the dev kiosk first.'
+    if ! command -v ttyd >/dev/null || ! command -v tmux >/dev/null; then
+        command -v emerge >/dev/null || fail 'Portage is required to install ttyd and tmux.'
+        if ! command -v ttyd >/dev/null; then
+            terminal_rule package.accept_keywords 'www-apps/ttyd ~amd64'
+            terminal_rule package.use 'net-libs/libwebsockets libuv ssl'
+        fi
+        emerge --ask --getbinpkg www-apps/ttyd app-misc/tmux
+    fi
+    command -v ttyd >/dev/null && command -v tmux >/dev/null ||
+        fail 'Install www-apps/ttyd and app-misc/tmux first.'
+    install_updates
+    install -m644 terminal.py "$base/"
+    echo 'Terminal enabled. Start a fresh dev session on tty1.'
+}
+
+disable_terminal() {
+    rm -f "$base/terminal.py"
+    echo 'Terminal disabled. End the current dev session to stop the service.'
 }
 
 backlight=99-x230-kiosk-brightness.rules
@@ -120,6 +157,8 @@ disable_lid() {
 }
 
 case ${1:-install} in
+    terminal) enable_terminal; exit 0 ;;
+    disable-terminal) disable_terminal; exit 0 ;;
     lid) enable_lid; exit 0 ;;
     disable-lid) disable_lid; exit 0 ;;
     updates) install_updates; exit 0 ;;
@@ -140,6 +179,7 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/terminal.py" ]; then disable_terminal; fi
         if [ -f "$base/lid.py" ]; then disable_lid; fi
         if [ -f "$base/brightness.py" ]; then disable_brightness; fi
         if [ -f "$base/power.py" ]; then disable_power; fi
@@ -149,7 +189,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|updates|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|updates|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

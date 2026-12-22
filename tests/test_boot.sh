@@ -39,6 +39,16 @@ case "$1" in
 esac
 UPDATE
 chmod +x "$d"/rc-*
+cat > "$d/emerge" <<'EMERGE'
+#!/bin/sh
+set -eu
+test "$*" = '--ask --getbinpkg www-apps/ttyd app-misc/tmux'
+grep -Fx 'www-apps/ttyd ~amd64' /etc/portage/package.accept_keywords/x230-terminal
+grep -Fx 'net-libs/libwebsockets libuv ssl' /etc/portage/package.use/x230-terminal
+ln -s /bin/true /usr/sbin/ttyd
+ln -s /bin/true /usr/sbin/tmux
+EMERGE
+chmod +x "$d/emerge"
 printf '%s\n' 'c1:12345:respawn:/sbin/agetty 38400 tty1 linux' \
     'c2:2345:respawn:/sbin/agetty 38400 tty2 linux' > "$d/etc/inittab"
 bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
@@ -47,6 +57,7 @@ bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
     --bind "$d/etc" /etc --dir /run --tmpfs /usr/local --tmpfs /usr/sbin \
     --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind "$d/rc-update" /usr/sbin/rc-update \
     --ro-bind "$d/rc-service" /usr/sbin/rc-service \
+    --ro-bind "$d/emerge" /usr/sbin/emerge \
     --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
     --ro-bind /usr/bin/false /usr/bin/systemctl \
     --ro-bind "$d/x230-setup" /test --tmpfs /tmp /bin/bash -eu <<'INNER'
@@ -66,6 +77,14 @@ cmp feed /tmp/original-feed
 python3 -I kiosk.py check
 cmp /tmp/installed /etc/inittab
 test ! -e power.py
+test ! -e terminal.py
+/test/install.sh terminal
+/test/install.sh terminal
+cmp terminal.py /test/terminal.py
+cmp feed /tmp/original-feed
+test ! -e /etc/sudoers.d/x230-kiosk-power
+./install.sh disable-terminal
+test ! -e terminal.py
 test ! -e /etc/init.d/x230-lid
 if /test/install.sh lid; then exit 1; fi  # The sandbox has no sleep device.
 test ! -e /etc/init.d/x230-lid
@@ -111,6 +130,7 @@ test ! -e brightness.py
 /test/install.sh power
 /test/install.sh power
 /test/install.sh brightness
+/test/install.sh terminal
 /test/install.sh updates
 cmp power.py /test/power.py
 cmp brightness.py /test/brightness.py
@@ -123,6 +143,7 @@ test ! -e /etc/sudoers.d/x230-kiosk-power
 test ! -e power.py
 cmp /tmp/installed /etc/inittab
 ./install.sh disable
+test ! -e terminal.py
 test ! -e /run/lid-started
 test ! -L /etc/runlevels/default/x230-lid
 test ! -e /etc/init.d/x230-lid

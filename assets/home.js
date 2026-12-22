@@ -6,13 +6,17 @@ const hhmm = new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digi
 const day = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 const weekday = new Intl.DateTimeFormat('ja-JP', { weekday: 'long' });
 
+let clockTimer;
 function tick() {
+  clearTimeout(clockTimer);
+  if (document.hidden) return;
   const now = new Date();
   clock.dateTime = now.toISOString();
   clock.textContent = hhmm.format(now);
   date.textContent = day.format(now) + ' ' + weekday.format(now);
-  setTimeout(tick, 60000 - now.getTime() % 60000);
+  clockTimer = setTimeout(tick, 60000 - now.getTime() % 60000);
 }
+document.addEventListener('visibilitychange', tick);
 tick();
 
 function setupSwitch(id, standard, alternate) {
@@ -147,11 +151,7 @@ if (release) {
     clockOffset = offset;
     if (wakePending && idle(1000)) reloadHome();
   }
-  setInterval(checkWake, 1000);
-  document.addEventListener('resume', checkWake);
-  document.addEventListener('visibilitychange', checkWake);
-
-  setInterval(() => {
+  function checkVersion() {
     if (!idle(30000)) return;
     const script = document.createElement('script');
     script.src = 'version.js?' + Date.now();
@@ -161,5 +161,18 @@ if (release) {
     };
     script.onerror = () => script.remove();
     document.head.append(script);
-  }, 30000);
+  }
+
+  let wakeTimer, versionTimer;
+  function watchHome() {
+    clearInterval(wakeTimer);
+    clearInterval(versionTimer);
+    if (document.hidden) return;
+    checkWake();
+    wakeTimer = setInterval(checkWake, 1000);
+    versionTimer = setInterval(checkVersion, 30000);
+  }
+  document.addEventListener('resume', checkWake);
+  document.addEventListener('visibilitychange', watchHome);
+  watchHome();
 }

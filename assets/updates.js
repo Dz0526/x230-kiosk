@@ -110,7 +110,7 @@
       render({ state: 'unavailable' });
     } finally {
       if (session && !document.hidden) {
-        timer = setTimeout(() => refresh(), busy ? 350 : dialog.open ? 2000 : 15000);
+        timer = setTimeout(() => refresh(), busy ? 350 : dialog.open ? 2000 : 30000);
       }
     }
   }
@@ -133,7 +133,7 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearTimeout(timer);
-    else if (session) refresh();
+    else refresh();
   });
-  refresh();
+  if (!document.hidden) refresh();
 })();

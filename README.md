@@ -46,6 +46,29 @@ tar --no-same-owner -xzf setup.tgz && sh x230-setup/install.sh
 - 通常起動時だけ、TTY1の [agetty](https://man7.org/linux/man-pages/man8/agetty.8.html) に `--autologin dev` を渡します。`/etc/profile.d/zz-x230-kiosk.sh` がTTY1の `dev` でのみセッションを起動します。Chrome終了時は通常のログイン画面に戻り、TTY1で再度 `dev` にログインすると再開します。
 - **コンソールは `Ctrl+Alt+F2`** です。ホームに戻るときは `Alt+F1` を押します。自動ログインをやめるときはTTY2でrootになり、`/usr/local/lib/x230-kiosk/install.sh disable` を実行してから再起動します。TTY1の変更を元に戻し、専用のログインフックを削除します。
 
+### Webターミナルを使う
+
+自動起動版のホーム右上から「ターミナル」→「X230」を選ぶと、新しいタブで本体の `dev` のシェルが開きます。ローカルではネット接続もSSHサーバーも不要です。**本体に触れる人は `dev` としてコマンドを実行できます。** 自動ログインと同じ信頼範囲です。端末を共有する場合は有効にしないでください。
+
+初回だけ、メインPCで `python3 -B deploy/desktop.py setup` を実行します。X230で `Ctrl+Alt+F2` を押し、rootで次の `URL` を表示されたセットアップURLに置き換えて実行します。
+
+```sh
+cd /root
+wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O terminal.tgz URL &&
+  tar --no-same-owner -xzf terminal.tgz &&
+  sh x230-setup/install.sh terminal
+```
+
+[ttyd](https://github.com/tsl0922/ttyd) と [tmux](https://github.com/tmux/tmux/wiki) が揃っていなければ、Portageがインストール内容を確認します。`ttyd` 未導入時は [Gentooの依存関係](https://github.com/gentoo/gentoo/tree/master/www-apps/ttyd) に合わせて `/etc/portage/package.accept_keywords/x230-terminal` に `www-apps/ttyd ~amd64`、`/etc/portage/package.use/x230-terminal` に `net-libs/libwebsockets libuv ssl` を追加します。同名・別内容のファイルがあれば停止します。パッケージの確認を中止した場合も、この設定は残ります。
+
+`Terminal enabled.` を確認したら、rootからログアウトし、作業を保存して再起動するか、Chromeを終了してTTY1で `dev` にログインし直します。既に有効な明るさ機能も更新します。**OpenRCでttydを起動する必要はありません。**
+
+- 接続先ごとにセッション番号1〜4を使えます。タブを閉じても作業は続き、ホームから同じ接続先と番号を選ぶと戻れます。複数タブで同じ番号を開くと同じ画面を共有します。シェルの終了は `exit` です。再起動でセッションは終了します。
+- URLは一度だけ有効です。再読み込みやスリープ後に切断されたらホームから開き直します。TTY2の `dev` からも `tmux -L x230 ls`、`tmux -L x230 attach -t local-1` で確認、再接続できます。
+- リモート接続は任意です。X230の `dev` の `~/.ssh/config` に `Host omarchy` または `Host macbook` を個別に書き、実際の `HostName` と `User` を設定します。SSHクライアントと明示した別名があるときだけ対応するボタンが有効になります。初回は接続先のホスト鍵を照合してください。ネットワーク切断時も作業を残す場合は接続先でもtmuxを使います。
+- ターミナルは専用のログインキーでホームを確認し、30秒で失効する使い切りの起動リンクを発行します。接続には専用のCookieと一致するOriginが必要です。受付は `127.0.0.1` 限定です。ttydは必要なときだけ専用のUNIXソケットで起動します。sudo権限は追加しません。
+- 無効にするには、必要な作業を保存し、rootで `/usr/local/lib/x230-kiosk/install.sh disable-terminal` を実行して再起動します。パッケージやPortage設定は残ります。
+
 ### 蓋を閉じたときだけスリープする
 
 X230の蓋が開いた状態から閉じた状態に変わり、0.5秒後も閉じているときにスリープします。AC接続時もバッテリー使用時も同じです。Chromeを閉じているときやコンソールでも動きます。放置時間、電源ボタン、ブラウザからの操作はスリープの条件に含めません。蓋を閉じたまま起動・復帰した場合は、一度開いて再び閉じるまで待ちます。
@@ -83,6 +106,8 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O light.tgz URL &&
 
 `Brightness enabled.` が表示されたら、作業を保存して本体を再起動します。更新ボタンの設定も同時に行います。電源メニューの設定は維持されます。sudoの追加は不要です。
 
+「バッテリー使用時に自動で暗くする」は初期状態ではオフです。オンにすると、電源を抜いたときやバッテリー駆動で起動したときに、35%を超える明るさだけを約35%に下げます。AC接続に戻すか設定をオフにすると元に戻ります。手動で変更した明るさはそのまま残します。給電状態はオンの間だけ約10秒ごとに確認します。設定は `dev` の次回ログインにも引き継ぎます。
+
 - [Linuxのバックライト](https://docs.kernel.org/gpu/backlight.html)のうち `intel_backlight`、`acpi_video0`、`thinkpad_screen` の順で最初に見つかった機器を使います。ホームでは5〜100%に制限し、機器の段階に合わせて丸めます。設定画面を開いたときは値を読み取るだけです。
 - [udevルール](https://man7.org/linux/man-pages/man7/udev.7.html)で対象機器の `brightness` 属性の所有者を `dev` にします。`dev` で動くほかのプログラムもこの属性に書き込めます。ホームからの変更は本体のTTY1が表示されているときだけ、ログインごとの専用キーで受け付けます。
 - 調整できない場合は、X230で `ls -l /sys/class/backlight/*/brightness` を実行し、機器名と所有者を確認してください。解除はrootで `/usr/local/lib/x230-kiosk/install.sh disable-brightness` を実行して再起動します。
@@ -93,7 +118,7 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O light.tgz URL &&
 
 LANでこの機能を受け取ったら、起動スクリプトの更新を反映するため、一度だけChromeを終了してTTY1で `dev` に再ログインするか、本体を再起動してください。追加のパッケージや電源権限は不要です。
 
-自動起動版は `dev` の権限で [Linuxの電源情報](https://docs.kernel.org/power/power_supply_class.html) を読みます。`/sys/class/power_supply/BAT*` のうち、装着されていて残量を読み取れる最初のバッテリーを使用します。残量と状態は端末内でのみ扱い、数秒で表示に反映します。手動起動版ではChromeから残量を取得できる場合に表示します。メインPCでは `bash tests/test_battery.sh` で模擬バッテリーを使った読み取りと終了時の後片付けを検証できます。
+自動起動版は `dev` の権限で [Linuxの電源情報](https://docs.kernel.org/power/power_supply_class.html) を読みます。`/sys/class/power_supply/BAT*` のうち、装着されていて残量を読み取れる最初のバッテリーを使用します。残量と状態は端末内でのみ扱います。本体とホームでそれぞれ10秒ごとに確認するため、表示まで約20秒かかる場合があります。ホームが非表示の間は、残量表示、時計、復帰検知、ホームの版確認のタイマーを止めます。手動起動版ではChromeから残量を取得できる場合に表示します。メインPCでは `bash tests/test_battery.sh` で模擬バッテリーを使った読み取りと終了時の後片付けを検証できます。
 
 ### ホームからシャットダウン・再起動する
 
@@ -159,6 +184,8 @@ tail ~/.local/share/x230-kiosk/session.log
 通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` で配信と復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
 
 Node.jsから `playwright` を読み込めてGoogle Chromeがインストールされていれば、`node --test tests/test_dialogs.cjs` でメニュー操作と復帰時の再読み込みを検証できます。一時プロファイルでスリープ時の時計の差を模擬します。
+
+さらにttydとtmuxが使える環境では、一般ユーザーで `python3 -B tests/terminal_ui.py` を実行すると、一時ホームでChromeからシェル入力、再接続、模擬SSH、明るさの自動調整を確認できます。
 
 ## 手動起動で旧版を更新する場合
 
