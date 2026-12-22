@@ -29,9 +29,21 @@ umask 077
 profile_dir=${XDG_DATA_HOME:-$HOME/.local/share}/x230-kiosk/chrome
 mkdir -p -- "$profile_dir"
 
+kiosk_runtime_dir=
+battery_pid=
+cleanup() {
+	if [ -n "$battery_pid" ]; then
+		kill "$battery_pid" 2>/dev/null || :
+		wait "$battery_pid" 2>/dev/null || :
+		rm -f -- "$battery_file"
+	fi
+	if [ -n "$kiosk_runtime_dir" ]; then
+		rm -rf -- "$kiosk_runtime_dir"
+	fi
+}
+trap cleanup EXIT
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
 	kiosk_runtime_dir=$(mktemp -d "${TMPDIR:-/tmp}/x230-kiosk.XXXXXXXX")
-	trap 'rm -rf -- "$kiosk_runtime_dir"' EXIT
 	export XDG_RUNTIME_DIR="$kiosk_runtime_dir"
 fi
 
@@ -94,9 +106,59 @@ set -- dbus-run-session -- cage -s -- "$browser" \
 	--user-data-dir="$profile_dir" \
 	--homepage="$url" "$url"
 
-power=/usr/local/lib/x230-kiosk/power.py
-if [ "$app_dir" = "$HOME/.local/share/x230-kiosk/current" ] && [ -r "$power" ]; then
-	/usr/bin/python3 -I "$power" "$@"
-else
-	"$@"
+if [ "$app_dir" = "$HOME/.local/share/x230-kiosk/current" ]; then
+	# This Gentoo session may not have UPower. Publish only the internal
+	# battery reading, outside the release tree and only when it changes.
+	battery_file=$HOME/.local/share/x230-kiosk/battery-status.js
+	python3 -I - "$battery_file" "$$" <<'PY' &
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+target = Path(sys.argv[1])
+home = (target.parent / "current/index.html").as_uri()
+states = {"Charging": "charging", "Discharging": "discharging",
+          "Not charging": "idle", "Full": "full"}
+
+def reading():
+    for pack in sorted(Path("/sys/class/power_supply").glob("BAT*")):
+        try:
+            if (pack / "type").read_text().strip() != "Battery":
+                continue
+            if (pack / "present").exists() and (pack / "present").read_text().strip() == "0":
+                continue
+            level = int((pack / "capacity").read_text())
+            if 0 <= level <= 100:
+                try:
+                    status = (pack / "status").read_text().strip()
+                except OSError:
+                    status = ""
+                return level, states.get(status, "unknown")
+        except (OSError, ValueError):
+            continue
+    return None, "unknown"
+
+previous = None
+while os.getppid() == int(sys.argv[2]):
+    value = reading()
+    if value != previous:
+        with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+            staged = Path(tmp) / target.name
+            staged.write_text(
+                f"if (window === top && location.href === {json.dumps(home)}) "
+                f"document.currentScript.dataset.battery = '{json.dumps(value)}';\n"
+            )
+            staged.replace(target)
+        previous = value
+    time.sleep(3)
+PY
+	battery_pid=$!
+	power=/usr/local/lib/x230-kiosk/power.py
+	if [ -r "$power" ]; then
+		set -- /usr/bin/python3 -I "$power" "$@"
+	fi
 fi
+"$@"

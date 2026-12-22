@@ -9,6 +9,7 @@
   <link rel="icon" href="assets/x230.svg">
   <link rel="stylesheet" href="assets/home.css">
   <script src="assets/home.js" defer></script>
+  <script src="assets/battery.js" defer></script>
   <script src="assets/session.js" defer></script>
   <script src="assets/power.js" defer></script>
   <script src="assets/updates.js" defer></script>
@@ -17,6 +18,16 @@
   <main>
     <header>
       <h1><span>X230</span>ホーム</h1>
+      <div id="battery" role="img" aria-label="バッテリー残量を確認中">
+        <svg viewBox="0 0 28 16" aria-hidden="true">
+          <rect x="1" y="1" width="23" height="14" rx="3"/>
+          <path d="M27 6v4"/>
+          <rect id="battery-fill" x="3.5" y="3.5" width="0" height="9" rx="1"/>
+        </svg>
+        <span id="battery-level">—%</span>
+        <svg class="bolt" viewBox="0 0 12 20" aria-hidden="true"><path d="M7 0 0 11h5l-1 9 8-12H7Z"/></svg>
+        <span id="battery-state"></span>
+      </div>
       <button type="button" id="wallpaper" title="富士山の壁紙に切り替え" aria-label="富士山の壁紙に切り替え">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3" y="4" width="18" height="16" rx="3"/>

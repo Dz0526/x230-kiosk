@@ -127,6 +127,28 @@ svg {
   padding: 0 15px;
 }
 #login svg { width: 17px; height: 17px; }
+#battery {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 7px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#battery svg { width: 26px; height: 16px; stroke-width: 1.5; }
+#battery-fill, #battery .bolt { fill: currentColor; stroke: none; }
+#battery .bolt { display: none; width: 10px; height: 16px; margin-right: -3px; }
+#battery[data-state="charging"] .bolt { display: block; }
+#battery-state { font-size: 13px; font-weight: 500; }
+#battery-state:empty { display: none; }
+#battery:is([data-state="charging"], [data-state="full"]) { color: #6fe6b1; }
+#battery[data-low="low"] { color: #ffbf71; }
+#battery[data-low="critical"] { color: #ff808c; }
+.light #battery:is([data-state="charging"], [data-state="full"]) { color: #086345; }
+.light #battery[data-low="low"] { color: #914400; }
+.light #battery[data-low="critical"] { color: #ae1736; }
 .scene {
   display: flex;
   flex-direction: column;
@@ -273,6 +295,8 @@ dialog img { width: 26px; }
 @media (max-width: 660px) {
   main { width: 92%; padding-top: 14px; gap: 13px; }
   header { gap: 6px; }
+  #battery { gap: 4px; margin-right: 3px; }
+  #battery-state { display: none; }
   .scene { height: 136px; }
   :root:not(.fuji) .scene::after { height: 56%; right: 5%; }
   .fuji .scene {
@@ -364,18 +388,28 @@ dialog img { width: 26px; }
   border: none;
 }
 #power-actions #power-confirm:hover { background: #952535; }
-@media (max-width: 490px) {
+@media (max-width: 570px) {
   h1 { font-size: 0; }
   h1 span::after { margin-right: 0; }
   #login { padding: 0 9px; }
   #power-dialog, #update-dialog { padding: 16px; }
 }
-@media (max-width: 405px) {
+@media (max-width: 500px) {
   #login { font-size: 0; gap: 0; }
+}
+@media (max-width: 435px) {
+  header { position: relative; }
+  h1 { align-self: flex-start; }
+  h1 span { font-size: 19px; }
+  h1 span::after { margin-bottom: 10px; width: 5px; height: 5px; }
+  #battery { position: absolute; left: 0; bottom: 0; font-size: 11px; gap: 3px; }
+  #battery svg { width: 18px; height: 12px; }
+  #battery .bolt { width: 7px; height: 12px; }
+}
+@media (max-width: 405px) {
   #update-actions button { flex-basis: 100%; }
 }
 @media (max-width: 350px) {
   header { gap: 3px; }
-  h1 span { font-size: 22px; }
   #power-options button, #power-actions button { font-size: 13px; }
 }
