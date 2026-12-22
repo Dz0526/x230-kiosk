@@ -61,6 +61,8 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O lid.tgz URL &&
 
 `Lid suspend enabled.` が出たら、その場で有効です。次回からはOpenRCが起動します。rootのコンソールでは `exit` でログアウトし、`Alt+F1` でホームに戻ります。初回は作業を保存してから蓋を閉じ、スリープに入ったことを確認してください。開いても復帰しなければ電源ボタンを短く押してください。**復帰時に画面はロックされません。**
 
+自動更新版のホームは、復帰後に電源などのメニューがすぐ閉じてしまうのを防ぐため、操作が止まると一度だけ再読み込みします。ホームが非表示の間、検索欄にフォーカスや文字がある間、メニューを開いている間は保留します。[時計の進み方の差](https://developer.mozilla.org/en-US/docs/Web/API/Performance/now#ticking_during_sleep)で復帰を推定するため、時刻が大きく進む補正でも再読み込みすることがあります。症状が残る場合はホームで `Ctrl+R` を押してください。
+
 サービスは専用の[蓋スイッチ](https://docs.kernel.org/firmware-guide/acpi/acpi-lid.html)だけを監視します。[Linuxのスリープ状態](https://docs.kernel.org/admin-guide/pm/sleep-states.html)はカーネルの `mem` 設定を使い、非対応なら `freeze` を使います。休止状態への切り替えや、既存の電源管理の変更は行いません。ほかに蓋を扱うサービスがある場合は二重に設定しないでください。
 
 - 状態確認はrootで `rc-service x230-lid status`、センサーと対応モードの確認は `python3 -I /usr/local/lib/x230-kiosk/lid.py --check` です。確認だけではスリープしません。
@@ -155,6 +157,8 @@ tail ~/.local/share/x230-kiosk/session.log
 ```
 
 通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` で配信と復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
+
+Node.jsから `playwright` を読み込めてGoogle Chromeがインストールされていれば、`node --test tests/test_dialogs.cjs` でメニュー操作と復帰時の再読み込みを検証できます。一時プロファイルでスリープ時の時計の差を模擬します。
 
 ## 手動起動で旧版を更新する場合
 

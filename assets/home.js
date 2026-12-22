@@ -54,8 +54,27 @@ const error = document.getElementById('address-error');
 const apps = [...document.querySelectorAll('nav a')];
 apps.forEach((app, i) => app.setAttribute('aria-keyshortcuts', (i + 1) % 10));
 
+// A close request or a key held across a focus change must not dismiss the
+// newly opened menu. Keep native modal focus management and handle Esc here.
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('cancel', event => event.preventDefault());
+}
+
 document.addEventListener('keydown', event => {
-  if (event.target === address || document.querySelector('dialog[open]') || event.isComposing || event.repeat ||
+  const dialog = document.querySelector('dialog[open]');
+  if (event.repeat && (dialog || event.target.matches?.('button[aria-haspopup="dialog"]')) &&
+      ['Escape', 'Enter', ' '].includes(event.key)) {
+    event.preventDefault();
+    return;
+  }
+  if (dialog) {
+    if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      dialog.close();
+    }
+    return;
+  }
+  if (event.target === address || event.isComposing || event.repeat ||
       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   if (event.key === '/') {
     event.preventDefault();
@@ -101,22 +120,43 @@ document.getElementById('connect').addEventListener('submit', event => {
   }
 });
 
-// Installed builds share one stable file URL. Check its local version only
-// while the home page is visible and idle. Other tabs are never reloaded.
+// Only the installed home has a stable local URL that we can safely reload.
 const release = document.querySelector('meta[name="x230-release"]')?.content;
 if (release) {
-  let idleSince = Date.now();
-  for (const event of ['keydown', 'pointerdown', 'pointermove', 'visibilitychange']) {
-    document.addEventListener(event, () => { idleSince = Date.now(); });
+  let idleSince = performance.now();
+  for (const event of ['keydown', 'pointerdown', 'pointermove', 'click', 'visibilitychange']) {
+    document.addEventListener(event, () => { idleSince = performance.now(); });
   }
-  const idle = () => !document.hidden && !document.querySelector('dialog[open]') && !address.value &&
-    document.activeElement !== address && Date.now() - idleSince >= 30000;
+  const idle = delay => !document.hidden && !document.querySelector('dialog[open]') && !address.value &&
+    document.activeElement !== address && performance.now() - idleSince >= delay;
+
+  // On Linux, Chrome's monotonic clock pauses during system suspend. A slow
+  // timer or a background tab alone advances both clocks by the same amount.
+  let clockOffset = Date.now() - performance.now();
+  let wakePending = false;
+  let reloading = false;
+  function reloadHome() {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  }
+  function checkWake() {
+    if (document.hidden) return;
+    const offset = Date.now() - performance.now();
+    if (offset - clockOffset >= 1000) wakePending = true;
+    clockOffset = offset;
+    if (wakePending && idle(1000)) reloadHome();
+  }
+  setInterval(checkWake, 1000);
+  document.addEventListener('resume', checkWake);
+  document.addEventListener('visibilitychange', checkWake);
+
   setInterval(() => {
-    if (!idle()) return;
+    if (!idle(30000)) return;
     const script = document.createElement('script');
     script.src = 'version.js?' + Date.now();
     script.onload = () => {
-      if (script.dataset.release && script.dataset.release !== release && idle()) location.reload();
+      if (script.dataset.release && script.dataset.release !== release && idle(30000)) reloadHome();
       script.remove();
     };
     script.onerror = () => script.remove();
