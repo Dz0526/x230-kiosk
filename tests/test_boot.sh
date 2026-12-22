@@ -31,13 +31,25 @@ cp /etc/inittab /tmp/installed
 /test/install.sh
 cmp /tmp/installed /etc/inittab
 cd /usr/local/lib/x230-kiosk
+rm session.py
+printf '#!/bin/sh\nexit 1\n' > kiosk.py
+cp feed /tmp/original-feed
+/test/install.sh updates
+cmp kiosk.py /test/kiosk.py
+cmp session.py /test/session.py
+cmp feed /tmp/original-feed
+python3 -I kiosk.py check
+cmp /tmp/installed /etc/inittab
+test ! -e power.py
 test "$(RUNLEVEL=1 ./tty1 /bin/echo tty1)" = tty1
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = "--autologin dev --noissue tty1"
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = tty1
 test ! -e /etc/sudoers.d/x230-kiosk-power
 /test/install.sh power
 /test/install.sh power
+/test/install.sh updates
 cmp power.py /test/power.py
+python3 -I power.py /bin/true
 visudo -c
 test "$(stat -c %a /etc/sudoers.d/x230-kiosk-power)" = 440
 test "$(cat /etc/sudoers.d/x230-kiosk-power)" = 'dev ALL=(root) NOPASSWD: /sbin/shutdown -h -P now, /sbin/shutdown -r now'

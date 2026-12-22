@@ -130,6 +130,110 @@ class Updates(unittest.TestCase):
         kiosk.manage("update")
         self.assertEqual(kiosk.version("current"), new)
 
+    def test_menu_tracks_launcher_across_downloads_and_rollback(self):
+        monitor = kiosk.Updates()
+        monitor.run_check()  # HTTP 304
+        self.assertEqual(monitor.status()["state"], "idle")
+        self.assertTrue(monitor.status()["checked"])
+        self.assertFalse(monitor.status()["restart"])
+
+        def release(name):
+            with (self.repo / name).open("a") as f:
+                f.write("\n")
+            self.commit()
+            desktop.publish()
+            self.assertEqual(monitor.status(check=True)["state"], "checking")
+            with patch.object(monitor, "report", wraps=monitor.report) as report:
+                monitor.run_check()
+                self.assertIn((("downloading", 100), {}), report.call_args_list)
+                self.assertEqual(report.call_args.args, ("verifying",))
+            self.assertEqual(monitor.status()["state"], "idle")
+
+        release("index.html")
+        self.assertNotEqual(monitor.status()["version"], self.original)
+        self.assertFalse(monitor.status()["restart"])
+        release("start-kiosk.sh")
+        self.assertTrue(monitor.status()["restart"])
+        kiosk.manage("rollback")
+        with patch.object(kiosk, "connection") as connect:
+            self.assertEqual(monitor.status(check=True)["state"], "paused")
+            monitor.run_check()
+            connect.assert_not_called()
+        self.assertFalse(monitor.status()["restart"])
+        kiosk.manage("resume")
+        release("assets/home.css")
+        monitor.run_check()  # HTTP 304 must not clear restart
+        self.assertTrue(monitor.status()["restart"])
+        self.assertFalse(kiosk.Updates().status()["restart"])
+
+        last = monitor.status()
+        self.bundle.write_bytes(b"bad")
+        monitor.run_check()
+        failed = monitor.status()
+        self.assertEqual((failed["state"], failed["error"]), ("error", "invalid"))
+        self.assertTrue(failed["restart"])
+        self.assertEqual(failed["checked"], last["checked"])
+        self.assertEqual(failed["version"], last["version"])
+
+    def test_local_menu_check_is_authenticated_and_coalesced(self):
+        updates = kiosk.Updates()
+        server = self.enterContext(kiosk.UpdateServer(updates))
+        thread = threading.Thread(target=server.serve_forever, args=(0.02,))
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def post(path, key=server.key, origin="null"):
+            with closing(http.client.HTTPConnection(*server.server_address, timeout=2)) as conn:
+                conn.request("POST", path, key, {"Content-Type": "text/plain", "Origin": origin})
+                response = conn.getresponse()
+                body = response.read()
+                if response.status == 403:
+                    return None
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader("Access-Control-Allow-Origin"), "null")
+                self.assertNotIn(server.key, body)
+                self.assertNotIn((self.state / "feed").read_bytes(), body)
+                return json.loads(body)
+
+        with patch.object(kiosk, "connection", side_effect=ConnectionRefusedError):
+            updates.run_check()
+        self.assertIsNone(post("/status", key=b"f" * 64))
+        self.assertIsNone(post("/check", origin="https://example.com"))
+        self.assertIsNone(post("/reboot"))
+        self.assertEqual(post("/status")["error"], "connection")
+        self.assertEqual(post("/check")["state"], "checking")
+
+        started, resume = threading.Event(), threading.Event()
+        def download(report):
+            report("downloading", 37)
+            started.set()
+            resume.wait(3)
+
+        with patch.object(kiosk, "update", side_effect=download) as download_mock:
+            worker = threading.Thread(target=updates.poll, daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(started.wait(2))
+                state = post("/check")
+                self.assertEqual((state["state"], state["progress"]), ("downloading", 37))
+                self.assertIsNone(state["error"])
+                resume.set()
+                for _ in range(100):
+                    if post("/status")["state"] == "idle":
+                        break
+                self.assertEqual(post("/status")["state"], "idle")
+                download_mock.assert_called_once()
+                started.clear()
+                self.assertEqual(post("/check")["state"], "checking")
+                self.assertTrue(started.wait(2))
+                self.assertEqual(download_mock.call_count, 2)
+            finally:
+                updates.stop()
+                resume.set()
+                worker.join(2)
+        self.assertFalse(worker.is_alive())
+
     def test_reject_invalid_downloads_and_unknown_hosts(self):
         buf = io.BytesIO(self.bundle.read_bytes())
         with zipfile.ZipFile(buf, "a") as archive:

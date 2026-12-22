@@ -1,6 +1,6 @@
 'use strict';
 
-(() => {
+const confirmUpdateRestart = (() => {
   const button = document.getElementById('power');
   const dialog = document.getElementById('power-dialog');
   const title = document.getElementById('power-title');
@@ -14,52 +14,44 @@
   let action;
   let sending = false;
 
-  // The launcher writes the capability outside the updatable release tree.
-  function loadSession() {
-    if (location.protocol !== 'file:' || window !== window.top ||
-        !document.querySelector('meta[name="x230-release"]')) return null;
-    return new Promise(resolve => {
-      const script = document.createElement('script');
-      script.src = '../power-session.js?' + Date.now();
-      script.onload = () => {
-        const { port, key } = script.dataset;
-        script.remove();
-        resolve(/^\d{1,5}$/.test(port) && /^[a-f0-9]{64}$/.test(key) ? { port, key } : null);
-      };
-      script.onerror = () => {
-        script.remove();
-        resolve(null);
-      };
-      document.head.append(script);
-    });
-  }
+  button.addEventListener('click', () => open());
 
-  button.addEventListener('click', async () => {
+  async function open(request) {
     if (dialog.open || sending) return;
     title.textContent = '電源';
     message.textContent = '電源設定を確認中…';
     options.hidden = actions.hidden = true;
     dialog.showModal();
-    session = await loadSession();
+    session = await kioskSession.load('power');
     if (!dialog.open) return;
     if (!session) {
+      if (request) {
+        message.textContent = '電源メニューが未設定です。作業を保存して Chrome を終了し、TTY1 で dev にログインし直すと、更新が反映されます。';
+        return;
+      }
       message.textContent = '電源メニューは本体での初回設定後に使えます。今すぐ電源を切るには、作業を保存し、Ctrl + Alt + F2 で root にログインして poweroff を実行してください。';
+      return;
+    }
+    if (request) {
+      ask(request);
       return;
     }
     message.textContent = 'このX230の電源を操作します。';
     options.hidden = false;
-  });
+  }
+
+  function ask(choice) {
+    action = choice;
+    title.textContent = labels[action] + 'しますか？';
+    message.textContent = 'X230 本体を' + labels[action] + 'します。すべてのタブが閉じます。保存していない作業は失われることがあります。';
+    options.hidden = true;
+    actions.hidden = false;
+    confirm.textContent = labels[action];
+    cancel.focus();
+  }
 
   for (const choice of options.querySelectorAll('button')) {
-    choice.addEventListener('click', () => {
-      action = choice.dataset.power;
-      title.textContent = labels[action] + 'しますか？';
-      message.textContent = 'すべてのタブが閉じます。保存していない作業は失われることがあります。';
-      options.hidden = true;
-      actions.hidden = false;
-      confirm.textContent = labels[action];
-      cancel.focus();
-    });
+    choice.addEventListener('click', () => ask(choice.dataset.power));
   }
 
   cancel.addEventListener('click', () => dialog.close());
@@ -76,14 +68,7 @@
     title.textContent = '電源';
     message.textContent = labels[action] + 'を要求しています…';
     try {
-      const response = await fetch('http://127.0.0.1:' + session.port + '/' + action, {
-        method: 'POST',
-        body: session.key,
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        redirect: 'error',
-        signal: AbortSignal.timeout(12000),
-      });
+      const response = await kioskSession.post(session, action);
       if (response.status !== 204) throw new Error();
       message.textContent = '電源操作を受け付けました。';
     } catch {
@@ -92,4 +77,5 @@
       sending = false;
     }
   });
+  return () => open('reboot');
 })();

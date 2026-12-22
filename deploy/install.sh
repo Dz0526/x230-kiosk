@@ -42,6 +42,7 @@ enable_power() {
     chmod 440 "$tmp"
     visudo -cqf "$tmp" || fail 'Invalid X230 sudoers rule.'
     if [ "$(pwd -P)" != "$base" ]; then
+        install -m644 session.py "$base/"
         install -m644 power.py "$base/power.py"
         install -m755 install.sh "$base/install.sh"
     fi
@@ -50,6 +51,15 @@ enable_power() {
 }
 
 case ${1:-install} in
+    updates)
+        [ -x "$base/kiosk.py" ] && [ -f "$base/server.crt" ] && [ -f "$base/feed" ] ||
+            fail 'Install the dev kiosk first.'
+        python3 -I kiosk.py check
+        install -m644 session.py home.zip "$base/"
+        install -m755 kiosk.py install.sh "$base/"
+        echo 'Update menu enabled. Start a fresh dev session on tty1.'
+        exit 0
+        ;;
     power) enable_power; exit 0 ;;
     disable-power)
         disable_power
@@ -72,7 +82,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|updates|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do
@@ -101,8 +111,8 @@ install -d -m755 "$base"
 if [ ! -e "$base/inittab.original" ]; then
     cp -p "$tab" "$base/inittab.original"
 fi
+install -m644 session.py home.zip server.crt "$base/"
 install -m755 tty1 kiosk.py install.sh "$base/"
-install -m644 home.zip server.crt "$base/"
 install -m640 -g "$(id -gn dev)" feed "$base/"
 rc-update add seatd default
 install -Dm644 profile.sh "$hook"

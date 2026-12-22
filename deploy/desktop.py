@@ -90,7 +90,7 @@ def setup():
     code = secrets.token_hex(8)
     with tarfile.open(STATE / "setup.tmp", "w:gz") as archive:
         for source in (HERE / "install.sh", HERE / "profile.sh", HERE / "tty1", HERE / "kiosk.py",
-                       HERE / "power.py",
+                       HERE / "session.py", HERE / "power.py",
                        STATE / "home.zip", STATE / "server.crt", STATE / "feed"):
             archive.add(source, "x230-setup/" + source.name, recursive=False)
     bundle = STATE / "setup.tgz"

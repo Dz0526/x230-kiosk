@@ -87,6 +87,8 @@ h1 span::after {
   background: #ff4957;
 }
 button, a, input { font: inherit; color: inherit; }
+button[hidden] { display: none; }
+button:disabled { opacity: .6; cursor: default; }
 button, a {
   cursor: pointer;
   background: none;
@@ -293,8 +295,49 @@ dialog img { width: 26px; }
   input { font-size: 12px; }
 }
 
-#power { color: var(--text); }
-#power:is(:hover, :focus-visible) { color: var(--focus); }
+#updates { position: relative; }
+[data-update="current"] { --status: #36c886; }
+[data-update="busy"] { --status: #4f9fff; }
+[data-update="restart"] { --status: #ff9e36; }
+[data-update="error"] { --status: #ff5967; }
+#updates::after, #update-state::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--status, var(--key));
+}
+#updates::after {
+  position: absolute;
+  right: 0;
+  top: 0;
+  box-shadow: 0 0 0 2px var(--page);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #updates[data-update="busy"] svg { animation: spin 1.5s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+}
+#update-state {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  font-weight: 600;
+}
+#update-state::before { flex: none; }
+#update-progress { width: 100%; margin-top: 14px; height: 8px; accent-color: var(--status); }
+#update-message { margin: 10px 0; }
+#update-details { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#update-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#update-actions:has(button:not([hidden])) { margin-top: 22px; }
+#update-actions button { flex: 1 0 auto; padding: 0 12px; }
+#update-actions :is(#update-reload, #update-restart) {
+  background: var(--focus);
+  color: var(--page);
+}
+#update-actions :is(#update-reload, #update-restart):hover { filter: brightness(.91); }
+#power, #updates { color: var(--text); }
+:is(#power, #updates):is(:hover, :focus-visible) { color: var(--focus); }
 #power-message { margin-bottom: 0; }
 #power-options:not([hidden]), #power-actions:not([hidden]) {
   display: grid;
@@ -302,7 +345,7 @@ dialog img { width: 26px; }
   gap: 10px;
   margin-top: 22px;
 }
-#power-options button, #power-actions button {
+#power-options button, #power-actions button, #update-actions button {
   height: 46px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -314,20 +357,25 @@ dialog img { width: 26px; }
   gap: 12px;
 }
 #power-options svg { width: 26px; height: 26px; }
-#power-options button:hover, #power-actions button:hover { background: var(--hover); }
+#power-options button:hover, #power-actions button:hover, #update-check:enabled:hover { background: var(--hover); }
 #power-actions #power-confirm {
   color: white;
   background: #af3141;
   border: none;
 }
 #power-actions #power-confirm:hover { background: #952535; }
-@media (max-width: 460px) {
+@media (max-width: 490px) {
   h1 { font-size: 0; }
   h1 span::after { margin-right: 0; }
   #login { padding: 0 9px; }
-  #power-dialog { padding: 16px; }
+  #power-dialog, #update-dialog { padding: 16px; }
+}
+@media (max-width: 405px) {
+  #login { font-size: 0; gap: 0; }
+  #update-actions button { flex-basis: 100%; }
 }
 @media (max-width: 350px) {
-  #login { font-size: 0; gap: 0; }
+  header { gap: 3px; }
+  h1 span { font-size: 22px; }
   #power-options button, #power-actions button { font-size: 13px; }
 }

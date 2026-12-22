@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Run the X230 power controls for the lifetime of a local dev session."""
-from http.server import BaseHTTPRequestHandler, HTTPServer
-import json
 import os
 from pathlib import Path
 import pwd
-import secrets
 import subprocess
 import sys
-import threading
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from session import LocalServer, serve
 
 ACTIONS = {
     "/poweroff": ("-h", "-P", "now"),
@@ -27,56 +27,18 @@ def request_shutdown(args):
     return result.returncode == 0
 
 
-class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
+class PowerServer(LocalServer):
+    # Serialize power requests, including requests from different tabs.
+    routes = ACTIONS
+    requested = False
 
-    def do_POST(self):
-        # file: pages have an opaque Origin. The private session key, never
-        # served over HTTP, distinguishes our home from other opaque origins.
-        key = self.server.key
-        if (self.path not in ACTIONS or
-                self.headers.get_all("Host") != [f"127.0.0.1:{self.server.server_port}"] or
-                self.headers.get_all("Origin") != ["null"] or
-                self.headers.get_all("Content-Length") != [str(len(key))] or
-                "Transfer-Encoding" in self.headers or
-                self.headers.get_content_type() != "text/plain" or
-                not secrets.compare_digest(self.rfile.read(len(key)), key)):
-            self.send_error(403)
-            return
-        if not self.server.requested:
+    def dispatch(self, path):
+        if not self.requested:
             try:
-                self.server.requested = request_shutdown(ACTIONS[self.path])
+                self.requested = request_shutdown(ACTIONS[path])
             except (OSError, subprocess.TimeoutExpired) as exc:
                 print("X230 power:", exc, file=sys.stderr, flush=True)
-        self.send_response(204 if self.server.requested else 503)
-        self.send_header("Access-Control-Allow-Origin", "null")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-
-
-class PowerServer(HTTPServer):
-    # Serialize power requests, including requests from different tabs.
-    def __init__(self):
-        super().__init__(("127.0.0.1", 0), Handler)
-        self.key = secrets.token_hex(32).encode("ascii")
-        self.requested = False
-
-    def get_request(self):
-        sock, address = super().get_request()
-        sock.settimeout(2)
-        return sock, address
-
-    def write_config(self, path):
-        tmp = path.with_suffix(".tmp")
-        tmp.unlink(missing_ok=True)
-        home = (path.parent / "current/index.html").as_uri()
-        with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as config:
-            config.write(f'if (window === top && location.href === {json.dumps(home)}) {{\n')
-            config.write(f'  document.currentScript.dataset.port = "{self.server_port}";\n')
-            config.write(f'  document.currentScript.dataset.key = "{self.key.decode()}";\n')
-            config.write('}\n')
-        tmp.replace(path)
+        return (204 if self.requested else 503), None
 
 
 def main(command):
@@ -85,19 +47,8 @@ def main(command):
         return subprocess.call(command)
     os.umask(0o077)
     config = Path.home() / ".local/share/x230-kiosk/power-session.js"
-    try:
-        server = PowerServer()
-        server.write_config(config)
-    except OSError as exc:
-        print("X230 power unavailable:", exc, file=sys.stderr)
+    with serve(config, PowerServer):
         return subprocess.call(command)
-    with server:
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            return subprocess.call(command)
-        finally:
-            config.unlink(missing_ok=True)
-            server.shutdown()
 
 
 if __name__ == "__main__":

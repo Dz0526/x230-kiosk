@@ -18,6 +18,10 @@ from urllib.parse import urlsplit
 import zipfile
 
 BASE = Path(__file__).resolve().parent
+if sys.flags.isolated:
+    sys.path.insert(0, str(BASE))
+from session import LocalServer, serve
+
 DATA = Path.home() / ".local/share/x230-kiosk"
 LIMIT = 16 * 1024 * 1024
 FILES = re.compile(r"index\.html|start-kiosk\.sh|assets/[\w-]+\.(?:css|js|png|webp|svg|txt)")
@@ -95,7 +99,7 @@ def connection():
     return http.client.HTTPSConnection(url.hostname, url.port, context=ctx, timeout=5), url.path
 
 
-def update():
+def update(report=None):
     conn, path = connection()
     try:
         conn.request("GET", path, headers={"If-None-Match": f'"{version("current")}"'})
@@ -104,15 +108,30 @@ def update():
             return
         if response.status != 200:
             raise ValueError(f"Update server returned {response.status}")
-        payload = response.read(LIMIT + 1)
-        if len(payload) > LIMIT or response.getheader("ETag") != f'"{hashlib.sha256(payload).hexdigest()}"':
+        total = response.length
+        if total is not None and total > LIMIT:
+            raise ValueError("Download too large")
+        payload = bytearray()
+        if report:
+            report("downloading")
+        while len(payload) <= LIMIT:
+            chunk = response.read(min(65536, LIMIT + 1 - len(payload)))
+            if not chunk:
+                break
+            payload.extend(chunk)
+            if report and total:
+                report("downloading", len(payload) * 100 // total)
+        if report:
+            report("verifying")
+        if (len(payload) > LIMIT or (total is not None and total != len(payload)) or
+                response.getheader("ETag") != f'"{hashlib.sha256(payload).hexdigest()}"'):
             raise ValueError("Incomplete or corrupt download")
         activate(payload)
     finally:
         conn.close()
 
 
-def manage(action):
+def manage(action, report=None):
     paused = DATA / "paused"
     with (DATA / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -129,22 +148,110 @@ def manage(action):
             if action == "resume":
                 paused.unlink(missing_ok=True)
             if not paused.exists():
-                update()
+                update(report)
+                if action == "update":
+                    return True
         elif action != "status":
             raise SystemExit("Use status, update, rollback or resume")
         if action not in ("seed", "update"):
             print("Active:", version("current"), "Updates:", "paused" if paused.exists() else "enabled")
 
 
-def poll():
-    while True:
+def launcher_id():
+    return hashlib.sha256((DATA / "current/start-kiosk.sh").read_bytes()).digest()
+
+
+class Updates:
+    """One worker handles both scheduled checks and requests from all tabs."""
+    def __init__(self):
+        self.launcher = launcher_id()
+        self.condition = threading.Condition()
+        self.phase = "checking"
+        self.progress = None
+        self.checked = None
+        self.error = None
+        self.stopped = False
+
+    def status(self, check=False):
+        with self.condition:
+            paused = (DATA / "paused").exists()
+            if check and not paused and self.phase in ("idle", "error"):
+                self.phase = "checking"
+                self.condition.notify()
+            return {
+                "state": "paused" if paused else self.phase,
+                "progress": self.progress,
+                "checked": self.checked,
+                "error": self.error if self.phase == "error" else None,
+                "version": version("current"),
+                # A subsequent wallpaper update must not clear a pending restart.
+                "restart": launcher_id() != self.launcher,
+                "power": (DATA / "power-session.js").is_file(),
+            }
+
+    def report(self, phase, progress=None):
+        with self.condition:
+            self.phase, self.progress = phase, progress
+
+    def run_check(self):
+        error = None
+        checked = False
         try:
-            manage("update")
+            checked = manage("update", self.report)
         except Exception as exc:
             print("X230 update deferred:", exc, file=sys.stderr, flush=True)
-            time.sleep(60)
-        else:
-            time.sleep(300)
+            if isinstance(exc, ssl.SSLError):
+                error = "certificate"
+            elif isinstance(exc, OSError) and exc.filename:
+                error = "storage"
+            elif isinstance(exc, (OSError, http.client.HTTPException)):
+                error = "connection"
+            else:
+                error = "invalid"
+        with self.condition:
+            if checked:
+                self.checked = int(time.time() * 1000)
+            self.error = error
+            self.phase = "error" if error else "idle"
+            self.progress = None
+
+    def stop(self):
+        with self.condition:
+            self.stopped = True
+            self.condition.notify()
+
+    def poll(self):
+        while True:
+            self.run_check()
+            with self.condition:
+                self.condition.wait_for(lambda: self.stopped or self.phase == "checking",
+                                        60 if self.error else 300)
+                if self.stopped:
+                    return
+                self.phase = "checking"
+
+
+class UpdateServer(LocalServer):
+    routes = ("/status", "/check")
+
+    def __init__(self, updates):
+        super().__init__()
+        self.updates = updates
+
+    def dispatch(self, path):
+        return 200, self.updates.status(check=path == "/check")
+
+
+def run_session():
+    updates = Updates()
+    config = DATA / "update-session.js"
+    with serve(config, UpdateServer, updates):
+        with subprocess.Popen([DATA / "current/start-kiosk.sh"]) as browser:
+            threading.Thread(target=updates.poll, daemon=True).start()
+            try:
+                return browser.wait()
+            finally:
+                updates.stop()
 
 
 def main():
@@ -163,8 +270,7 @@ def main():
         os.dup2(log.fileno(), 1)
         os.dup2(log.fileno(), 2)
         manage("seed")
-        threading.Thread(target=poll, daemon=True).start()
-        sys.exit(subprocess.call([DATA / "current/start-kiosk.sh"]))
+        sys.exit(run_session())
 
 
 if __name__ == "__main__":

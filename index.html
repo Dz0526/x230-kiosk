@@ -9,7 +9,9 @@
   <link rel="icon" href="assets/x230.svg">
   <link rel="stylesheet" href="assets/home.css">
   <script src="assets/home.js" defer></script>
+  <script src="assets/session.js" defer></script>
   <script src="assets/power.js" defer></script>
+  <script src="assets/updates.js" defer></script>
 </head>
 <body>
   <main>
@@ -34,6 +36,11 @@
       <button type="button" id="login" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>
         ログイン
+      </button>
+      <button type="button" id="updates" aria-label="ホームの更新" title="ホームの更新" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M21 4v6h-6M3 20v-6h6M4.2 8a8.7 8.7 0 0 1 14-2L21 10M3 14l2.8 4a8.7 8.7 0 0 0 14-2"/>
+        </svg>
       </button>
       <button type="button" id="power" aria-label="電源" title="電源" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v10M6.4 5.8a9 9 0 1 0 11.2 0"/></svg>
@@ -90,6 +97,24 @@
     <a href="https://accounts.google.com/"><img src="assets/googleg.png" alt="">Google</a>
     <a href="https://www.amazon.co.jp/gp/css/homepage.html"><img src="assets/kindle.svg" alt="">Amazon.co.jp（Kindle）</a>
     <a href="https://app.t3.codes/"><img src="assets/t3.png" alt="">T3 Code</a>
+  </dialog>
+
+  <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-state update-message">
+    <div class="heading">
+      <h2 id="update-title">ホームの更新</h2>
+      <button type="button" id="update-close" aria-label="閉じる" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div id="update-state" role="status">更新状況を確認中…</div>
+    <progress id="update-progress" max="100" aria-label="ダウンロードの進捗" hidden></progress>
+    <p id="update-message"></p>
+    <div id="update-details"></div>
+    <div id="update-actions">
+      <button type="button" id="update-check" hidden>今すぐ確認</button>
+      <button type="button" id="update-reload" hidden>ホームを再読み込み</button>
+      <button type="button" id="update-restart" hidden>再起動して更新</button>
+    </div>
   </dialog>
 
   <dialog id="power-dialog" aria-labelledby="power-title" aria-describedby="power-message">
