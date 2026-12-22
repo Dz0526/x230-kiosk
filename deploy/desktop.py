@@ -91,7 +91,7 @@ def setup():
     with tarfile.open(STATE / "setup.tmp", "w:gz") as archive:
         for source in (HERE / "install.sh", HERE / "profile.sh", HERE / "tty1", HERE / "kiosk.py",
                        HERE / "session.py", HERE / "power.py", HERE / "brightness.py",
-                       HERE / "99-x230-kiosk-brightness.rules",
+                       HERE / "99-x230-kiosk-brightness.rules", HERE / "lid.py", HERE / "x230-lid",
                        STATE / "home.zip", STATE / "server.crt", STATE / "feed"):
             archive.add(source, "x230-setup/" + source.name, recursive=False)
     bundle = STATE / "setup.tgz"

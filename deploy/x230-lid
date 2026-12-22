@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+description="Suspend the X230 only when its lid closes"
+command=/usr/bin/python3
+command_args="-I -B /usr/local/lib/x230-kiosk/lid.py --watch"
+command_background=true
+pidfile=/run/x230-lid.pid
+
+depend() {
+    need localmount
+    after modules udev-trigger
+}
+
+start_pre() {
+    /usr/bin/python3 -I -B /usr/local/lib/x230-kiosk/lid.py --check
+}

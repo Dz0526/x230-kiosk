@@ -83,7 +83,45 @@ disable_brightness() {
     echo 'Brightness disabled. Reboot to reset the backlight permissions.'
 }
 
+lid_service=/etc/init.d/x230-lid
+check_lid_service() {
+    if [ -L "$lid_service" ] || { [ -e "$lid_service" ] && ! cmp -s "$base/x230-lid" "$lid_service"; }; then
+        fail "Refusing to change an unrelated file: $lid_service"
+    fi
+}
+
+enable_lid() {
+    [ -x "$base/kiosk.py" ] || fail 'Install the dev kiosk first.'
+    [ -f lid.py ] && [ -f x230-lid ] || fail 'Use the new setup archive.'
+    check_lid_service
+    # Check the actual sensor and available sleep modes before changing OpenRC.
+    /usr/bin/python3 -I -B lid.py --check
+    if [ -e "$lid_service" ] && rc-service x230-lid status >/dev/null 2>&1; then
+        rc-service x230-lid stop
+    fi
+    if [ "$(pwd -P)" != "$base" ]; then
+        install -m644 lid.py x230-lid "$base/"
+        install -m755 install.sh "$base/"
+    fi
+    install -m755 "$base/x230-lid" "$lid_service"
+    rc-service x230-lid start
+    if [ ! -L /etc/runlevels/default/x230-lid ]; then rc-update add x230-lid default; fi
+    echo 'Lid suspend enabled. No reboot needed.'
+}
+
+disable_lid() {
+    check_lid_service
+    if [ -e "$lid_service" ]; then
+        if rc-service x230-lid status >/dev/null 2>&1; then rc-service x230-lid stop; fi
+        if [ -L /etc/runlevels/default/x230-lid ]; then rc-update del x230-lid default; fi
+    fi
+    rm -f "$lid_service" "$base/lid.py" "$base/x230-lid"
+    echo 'Lid suspend disabled.'
+}
+
 case ${1:-install} in
+    lid) enable_lid; exit 0 ;;
+    disable-lid) disable_lid; exit 0 ;;
     updates) install_updates; exit 0 ;;
     brightness) enable_brightness; exit 0 ;;
     disable-brightness) disable_brightness; exit 0 ;;
@@ -102,6 +140,7 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/lid.py" ]; then disable_lid; fi
         if [ -f "$base/brightness.py" ]; then disable_brightness; fi
         if [ -f "$base/power.py" ]; then disable_power; fi
         mv -f "$tmp" "$tab"
@@ -110,7 +149,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|updates|brightness|disable-brightness|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|updates|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

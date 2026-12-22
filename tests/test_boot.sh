@@ -15,13 +15,38 @@ echo 'for sh in /etc/profile.d/*.sh; do . "$sh"; done' > "$d/etc/profile"
 printf 'root:x:0:0::/root:/bin/bash\ndev:x:1001:0::/home/dev:/bin/bash\n' > "$d/etc/passwd"
 printf 'root:x:0:\nseat:x:10:dev\n' > "$d/etc/group"
 cp /usr/bin/true "$d/etc/init.d/seatd"
+cat > "$d/rc-service" <<'SERVICE'
+#!/bin/sh
+set -eu
+[ "$1" = x230-lid ]
+case "$2" in
+    status) test -f /run/lid-started ;;
+    start) test -x /etc/init.d/x230-lid && touch /run/lid-started ;;
+    stop) rm /run/lid-started ;;
+    *) exit 1 ;;
+esac
+SERVICE
+cat > "$d/rc-update" <<'UPDATE'
+#!/bin/sh
+set -eu
+[ "$2" != seatd ] || exit 0
+[ "$2" = x230-lid ] && [ "$3" = default ] || exit 1
+mkdir -p /etc/runlevels/default
+case "$1" in
+    add) ln -sf /etc/init.d/x230-lid /etc/runlevels/default/x230-lid ;;
+    del) rm /etc/runlevels/default/x230-lid ;;
+    *) exit 1 ;;
+esac
+UPDATE
+chmod +x "$d"/rc-*
 printf '%s\n' 'c1:12345:respawn:/sbin/agetty 38400 tty1 linux' \
     'c2:2345:respawn:/sbin/agetty 38400 tty2 linux' > "$d/etc/inittab"
 bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
     --ro-bind "$d/init" /proc/1/comm --ro-bind /usr/bin /usr/bin --ro-bind /usr/lib /usr/lib --symlink usr/bin /bin \
     --symlink usr/bin /sbin --symlink usr/lib /lib --symlink usr/lib /lib64 \
     --bind "$d/etc" /etc --dir /run --tmpfs /usr/local --tmpfs /usr/sbin \
-    --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind /usr/bin/true /usr/sbin/rc-update \
+    --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind "$d/rc-update" /usr/sbin/rc-update \
+    --ro-bind "$d/rc-service" /usr/sbin/rc-service \
     --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
     --ro-bind /usr/bin/false /usr/bin/systemctl \
     --ro-bind "$d/x230-setup" /test --tmpfs /tmp /bin/bash -eu <<'INNER'
@@ -41,6 +66,28 @@ cmp feed /tmp/original-feed
 python3 -I kiosk.py check
 cmp /tmp/installed /etc/inittab
 test ! -e power.py
+test ! -e /etc/init.d/x230-lid
+if /test/install.sh lid; then exit 1; fi  # The sandbox has no sleep device.
+test ! -e /etc/init.d/x230-lid
+cp -r /test /tmp/with-lid
+echo 'import sys; assert sys.argv[1:] == ["--check"]' > /tmp/with-lid/lid.py
+/tmp/with-lid/install.sh lid
+/tmp/with-lid/install.sh lid
+test -e /run/lid-started
+test -L /etc/runlevels/default/x230-lid
+cmp /test/x230-lid /etc/init.d/x230-lid
+cmp /tmp/installed /etc/inittab
+echo unrelated > /etc/init.d/x230-lid
+if /tmp/with-lid/install.sh lid; then exit 1; fi
+if ./install.sh disable-lid; then exit 1; fi
+grep -Fx unrelated /etc/init.d/x230-lid
+cp /test/x230-lid /etc/init.d/x230-lid
+./install.sh disable-lid
+test ! -e /run/lid-started
+test ! -L /etc/runlevels/default/x230-lid
+test ! -e /etc/init.d/x230-lid
+test ! -e lid.py
+/tmp/with-lid/install.sh lid
 test "$(RUNLEVEL=1 ./tty1 /bin/echo tty1)" = tty1
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = "--autologin dev --noissue tty1"
 test "$(RUNLEVEL=3 ./tty1 /bin/echo tty1)" = tty1
@@ -76,6 +123,10 @@ test ! -e /etc/sudoers.d/x230-kiosk-power
 test ! -e power.py
 cmp /tmp/installed /etc/inittab
 ./install.sh disable
+test ! -e /run/lid-started
+test ! -L /etc/runlevels/default/x230-lid
+test ! -e /etc/init.d/x230-lid
+test ! -e lid.py
 test ! -e "$brightness_rule"
 test ! -e brightness.py
 cmp /etc/inittab inittab.original

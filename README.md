@@ -46,6 +46,26 @@ tar --no-same-owner -xzf setup.tgz && sh x230-setup/install.sh
 - 通常起動時だけ、TTY1の [agetty](https://man7.org/linux/man-pages/man8/agetty.8.html) に `--autologin dev` を渡します。`/etc/profile.d/zz-x230-kiosk.sh` がTTY1の `dev` でのみセッションを起動します。Chrome終了時は通常のログイン画面に戻り、TTY1で再度 `dev` にログインすると再開します。
 - **コンソールは `Ctrl+Alt+F2`** です。ホームに戻るときは `Alt+F1` を押します。自動ログインをやめるときはTTY2でrootになり、`/usr/local/lib/x230-kiosk/install.sh disable` を実行してから再起動します。TTY1の変更を元に戻し、専用のログインフックを削除します。
 
+### 蓋を閉じたときだけスリープする
+
+X230の蓋が開いた状態から閉じた状態に変わり、0.5秒後も閉じているときにスリープします。AC接続時もバッテリー使用時も同じです。Chromeを閉じているときやコンソールでも動きます。放置時間、電源ボタン、ブラウザからの操作はスリープの条件に含めません。蓋を閉じたまま起動・復帰した場合は、一度開いて再び閉じるまで待ちます。
+
+メインPCで `python3 -B deploy/desktop.py setup` を実行します。X230で `Ctrl+Alt+F2` を押し、rootで次を実行します。`URL` は表示された新しいセットアップURLに置き換えます。
+
+```sh
+cd /root
+wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O lid.tgz URL &&
+  tar --no-same-owner -xzf lid.tgz &&
+  sh x230-setup/install.sh lid
+```
+
+`Lid suspend enabled.` が出たら、その場で有効です。次回からはOpenRCが起動します。rootのコンソールでは `exit` でログアウトし、`Alt+F1` でホームに戻ります。初回は作業を保存してから蓋を閉じ、スリープに入ったことを確認してください。開いても復帰しなければ電源ボタンを短く押してください。**復帰時に画面はロックされません。**
+
+サービスは専用の[蓋スイッチ](https://docs.kernel.org/firmware-guide/acpi/acpi-lid.html)だけを監視します。[Linuxのスリープ状態](https://docs.kernel.org/admin-guide/pm/sleep-states.html)はカーネルの `mem` 設定を使い、非対応なら `freeze` を使います。休止状態への切り替えや、既存の電源管理の変更は行いません。ほかに蓋を扱うサービスがある場合は二重に設定しないでください。
+
+- 状態確認はrootで `rc-service x230-lid status`、センサーと対応モードの確認は `python3 -I /usr/local/lib/x230-kiosk/lid.py --check` です。確認だけではスリープしません。
+- 機能を解除するにはrootで `/usr/local/lib/x230-kiosk/install.sh disable-lid` を実行します。サービスを停止し、自動起動と専用ファイルを削除します。
+
 ### 内蔵画面の明るさを変える
 
 ホーム右上の太陽マークを押し、スライダー、左右の矢印キー、または「−」「＋」で調整します。変更は内蔵画面にすぐ反映され、ほかのタブに移っても有効です。`Esc` で閉じます。隣の白黒の丸でホームのライト・ダークを切り替えます。
