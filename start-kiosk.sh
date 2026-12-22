@@ -37,7 +37,56 @@ fi
 
 # Chrome resolves a plain path to a specific release. Use a file URL to keep
 # the current symlink intact on startup and when pressing Alt+Home.
-url=$(python3 -I -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$page")
+url=$(python3 -I - "$page" "$profile_dir" <<'PY'
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+url = Path(sys.argv[1]).as_uri()
+root = Path(sys.argv[2])
+lock = root / "SingletonLock"
+
+def configure_new_tab():
+    # --homepage controls Alt+Home only. Keep new tabs local to this profile.
+    if root.is_symlink() or os.path.lexists(lock):
+        return
+    state = root / "Local State"
+    profile = "Default"
+    if state.is_file():
+        profile = json.loads(state.read_bytes()).get("profile", {}).get("last_used", profile)
+    if not re.fullmatch(r"Default|Profile [0-9]+", profile):
+        return
+    path = root / profile / "Preferences"
+    if path.parent.is_symlink() or path.is_symlink():
+        return
+    old = path.read_bytes() if path.exists() else None
+    prefs = json.loads(old) if old is not None else {}
+    key = "newtab_page_location_override"
+    if not isinstance(prefs, dict) or key in prefs:
+        return
+    prefs[key] = url
+    path.parent.mkdir(exist_ok=True)
+    if old is not None:
+        backup = path.with_name("Preferences.before-x230-tabs")
+        if not backup.exists():
+            with backup.open("xb") as out:
+                out.write(old)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / "Preferences"
+        staged.write_text(json.dumps(prefs, separators=(",", ":"), allow_nan=False))
+        if not os.path.lexists(lock) and (path.read_bytes() if path.exists() else None) == old:
+            staged.replace(path)
+
+try:
+    configure_new_tab()
+except (OSError, ValueError, TypeError, AttributeError) as exc:
+    print("X230 new tab setting skipped:", exc, file=sys.stderr)
+print(url)
+PY
+)
 set -- dbus-run-session -- cage -s -- "$browser" \
 	--ozone-platform=wayland \
 	--no-first-run \
