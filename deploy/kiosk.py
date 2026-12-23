@@ -174,6 +174,7 @@ class Updates:
         self.checked = None
         self.error = None
         self.stopped = False
+        self.device = {"state": "checking"} if (BASE / "device-enabled").is_file() else None
 
     def status(self, check=False):
         with self.condition:
@@ -187,6 +188,7 @@ class Updates:
                 "checked": self.checked,
                 "error": self.error if self.phase == "error" else None,
                 "version": version("current"),
+                "device": self.device,
                 # A subsequent wallpaper update must not clear a pending restart.
                 "restart": launcher_id() != self.launcher,
                 "power": (DATA / "power-session.js").is_file(),
@@ -211,7 +213,18 @@ class Updates:
                 error = "connection"
             else:
                 error = "invalid"
+        # A missing/old device endpoint must not break home updates or the
+        # browser. Only the login worker fetches packages, never the web page.
+        device_state = None
+        if (BASE / "device-enabled").is_file():
+            try:
+                import device
+                device_state = device.check(connection)
+            except Exception as exc:
+                print("X230 device update deferred:", exc, file=sys.stderr, flush=True)
+                device_state = {"state": "error"}
         with self.condition:
+            self.device = device_state
             if checked:
                 self.checked = int(time.time() * 1000)
             self.error = error

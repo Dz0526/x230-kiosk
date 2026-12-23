@@ -46,7 +46,12 @@ with tempfile.TemporaryDirectory() as directory:
     system.run_helper = helper
     boot = system.Boot(root, 4)
     system.uptime = lambda: 9.3
-    with (session.serve(root / "system-session.js", system.SystemServer, boot),
+    updates = kiosk.Updates()
+    updates.phase = "idle"
+    updates.device = {"state": "ready", "revision": "aaaa1111", "next": "bbbb2222"}
+    with (session.serve(root / "update-session.js", kiosk.UpdateServer, updates),
+          session.serve(root / "power-session.js", session.LocalServer),
+          session.serve(root / "system-session.js", system.SystemServer, boot),
           session.serve(root / "brightness-session.js", brightness.BrightnessServer)):
         subprocess.run(["node", Path(__file__).with_suffix(".cjs"),
                         (root / "current/index.html").as_uri()], check=True, timeout=35)

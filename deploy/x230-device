@@ -1,0 +1,13 @@
+#!/sbin/openrc-run
+description="Apply a signed, locally cached X230 update before login"
+
+depend() {
+    need localmount
+    before tlp x230-lid
+}
+
+start() {
+    ebegin "Checking cached X230 device settings"
+    /usr/local/sbin/x230-device boot
+    eend $?
+}

@@ -388,6 +388,19 @@ dialog img { width: 26px; }
 #update-progress { width: 100%; margin-top: 14px; height: 8px; accent-color: var(--status); }
 #update-message { margin: 10px 0; }
 #update-details { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#device-update {
+  margin-top: 18px;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  font-size: 14px;
+}
+#device-state { color: var(--focus); text-align: right; }
+#device-details { grid-column: 1 / -1; margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 #update-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 #update-actions:has(button:not([hidden])) { margin-top: 22px; }
 #update-actions button { flex: 1 0 auto; padding: 0 12px; }

@@ -45,14 +45,36 @@
   let timer;
   let request;
 
+  function renderDevice(info) {
+    const mode = info?.state || 'setup';
+    const version = info?.revision ? '　' + info.revision : '';
+    const [label, hint] = ({
+      setup: ['未設定', '自動更新を始めるには、X230で一度だけ最新のセットアップから install.sh auto を実行します。'],
+      checking: ['確認中…', '本体用の更新を確認しています。'],
+      current: [info?.offline ? 'オフライン' : '最新です', '署名付きの更新を自動で受信し、次回の起動時に適用します。'],
+      ready: ['再起動で反映', '署名を確認しました。作業を保存し、都合のよいときに再起動してください。'],
+      paused: ['一時停止中', '再開するには本体のroot端末で x230-device resume を実行します。'],
+      recovered: ['復旧済み', '適用を中断したため、前の設定に戻して自動更新を停止しました。'],
+      rejected: ['適用を見送りました', 'ファイルの変更や署名を確認してください。現在の設定を維持しています。'],
+      error: ['確認できません', '本体用の更新を取得または検証できません。次の確認で再試行します。'],
+    })[mode];
+    document.getElementById('device-state').textContent = label + version +
+      (info?.next ? ' → ' + info.next : '');
+    document.getElementById('device-details').textContent = hint;
+  }
+
   function render(data) {
     const busy = ['checking', 'downloading', 'verifying'].includes(data.state);
     const changed = data.version && data.version !== release;
     let mode = data.state;
     if (mode === 'idle') mode = data.restart ? 'restart' : changed ? 'reload' : 'current';
-    const color = busy ? 'busy' : mode === 'reload' ? 'current' : mode === 'unavailable' ? 'error' : mode;
+    const pending = data.device?.state === 'ready';
+    const failed = ['error', 'rejected', 'recovered'].includes(data.device?.state);
+    const color = busy ? 'busy' : failed || ['error', 'unavailable'].includes(mode) ? 'error' :
+      pending ? 'restart' : mode === 'reload' ? 'current' : mode;
     button.dataset.update = dialog.dataset.update = color;
-    const label = labels[mode];
+    const label = mode === 'current' && pending ? '本体設定を受信しました' :
+      mode === 'current' && failed ? '本体設定を確認してください' : labels[mode];
     button.title = 'ホームの更新　' + label;
     button.setAttribute('aria-label', button.title);
     if (state.textContent !== label) state.textContent = label;
@@ -69,13 +91,14 @@
       hint += ' Chrome を終了し、TTY1 で dev に再ログインしても反映できます。';
     }
     if (mode === 'reload' && address.value) hint = '検索欄の入力を消すか、検索を終えてから再読み込みしてください。';
-    message.textContent = hint;
+    message.textContent = mode === 'current' && (pending || failed) ? 'ホームは最新です。' : hint;
+    renderDevice(data.device);
     details.textContent = data.checked ? '最終確認　' + dateFormat.format(data.checked) : '';
     check.hidden = mode === 'setup' || mode === 'paused';
     check.disabled = busy;
     check.textContent = busy ? '更新中…' : color === 'error' ? 'もう一度確認' : '今すぐ確認';
     reload.hidden = mode !== 'reload' || !!address.value;
-    restart.hidden = !data.restart || !data.power || busy || mode === 'paused';
+    restart.hidden = !(data.restart || pending) || !data.power || busy || mode === 'paused';
     return busy;
   }
 

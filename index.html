@@ -245,7 +245,7 @@
 
   <dialog id="update-dialog" aria-labelledby="update-title" aria-describedby="update-state update-message" closedby="none">
     <div class="heading">
-      <h2 id="update-title" tabindex="-1" autofocus>ホームの更新</h2>
+      <h2 id="update-title" tabindex="-1" autofocus>ホームと本体の更新</h2>
       <button type="button" id="update-close" aria-label="閉じる">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
@@ -254,6 +254,11 @@
     <progress id="update-progress" max="100" aria-label="ダウンロードの進捗" hidden></progress>
     <p id="update-message"></p>
     <div id="update-details"></div>
+    <section id="device-update" aria-labelledby="device-title">
+      <strong id="device-title">本体設定</strong>
+      <span id="device-state" role="status"></span>
+      <p id="device-details"></p>
+    </section>
     <button type="button" id="open-os">Gentoo の OS 更新 →</button>
     <div id="update-actions">
       <button type="button" id="update-check" hidden>今すぐ確認</button>

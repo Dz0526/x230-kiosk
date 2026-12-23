@@ -3,7 +3,12 @@
 set -eu
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-HOME="$d" python3 -EsB deploy/desktop.py init 127.0.0.1/8 >/dev/null
+mkdir "$d/repo"
+cp -R deploy assets index.html start-kiosk.sh "$d/repo/"
+git -C "$d/repo" init -qb main
+git -C "$d/repo" add .
+git -C "$d/repo" -c user.email=test@example.com -c user.name=test -c commit.gpgsign=false commit -qm test
+HOME="$d" python3 -EsB "$d/repo/deploy/desktop.py" init 127.0.0.1/8 >/dev/null
 tar -xzf "$d/.local/share/x230-publisher/setup.tgz" -C "$d"
 mkdir -p "$d/etc"/{profile.d,init.d}
 mkdir "$d/etc/sudoers.d"
@@ -38,7 +43,7 @@ cat > "$d/rc-update" <<'UPDATE'
 #!/bin/sh
 set -eu
 [ "$2" != seatd ] || exit 0
-{ [ "$2" = x230-lid ] || [ "$2" = tlp ]; } && [ "$3" = default ] || exit 1
+{ [ "$2" = x230-lid ] || [ "$2" = tlp ] || [ "$2" = x230-device ]; } && [ "$3" = default ] || exit 1
 mkdir -p /etc/runlevels/default
 case "$1" in
     add) ln -sf "/etc/init.d/$2" "/etc/runlevels/default/$2" ;;
@@ -66,7 +71,16 @@ cat > "$d/portageq" <<'QUERY'
 #!/bin/sh
 test "$*" = 'has_version / >=sys-power/tlp-1.9' && test -x /usr/sbin/tlp
 QUERY
-chmod +x "$d/emerge" "$d/portageq"
+# Only UID 0 is mapped in this user namespace. Validate the intended inbox
+# ownership arguments, then create the directory with the mapped test UID.
+cat > "$d/install" <<'INSTALL'
+#!/bin/sh
+if [ "$*" = '-d -m700 -o dev -g root /var/lib/x230-device/inbox' ]; then
+    exec /usr/bin/install -d -m700 /var/lib/x230-device/inbox
+fi
+exec /usr/bin/install "$@"
+INSTALL
+chmod +x "$d/emerge" "$d/portageq" "$d/install"
 printf '%s\n' 'c1:12345:respawn:/sbin/agetty 38400 tty1 linux' \
     'c2:2345:respawn:/sbin/agetty 38400 tty2 linux' > "$d/etc/inittab"
 bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
@@ -76,6 +90,7 @@ bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
     --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind "$d/rc-update" /usr/sbin/rc-update \
     --ro-bind "$d/rc-service" /usr/sbin/rc-service \
     --ro-bind "$d/emerge" /usr/sbin/emerge \
+    --ro-bind "$d/install" /usr/sbin/install \
     --ro-bind /usr/bin/true /usr/sbin/tlp-stat --ro-bind "$d/portageq" /usr/sbin/portageq \
     --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
     --ro-bind /usr/bin/false /usr/bin/systemctl \
@@ -99,6 +114,28 @@ test ! -e power.py
 test ! -e terminal.py
 test ! -e system_info.py
 mkdir -p /var/lib /usr/local/sbin
+test ! -e /test/device.key
+/test/install.sh auto
+/test/install.sh auto
+cmp /test/device.pub device.pub
+test -e device-enabled
+test -L /etc/runlevels/default/x230-device
+test "$(stat -c %a /var/lib/x230-device/record)" = 600
+test "$(stat -c %a /var/lib/x230-device/inbox)" = 700
+/usr/local/sbin/x230-device boot
+test ! -e terminal.py
+test ! -e system_info.py
+test ! -e /etc/sudoers.d/x230-kiosk-system
+cp /test/device.bin /var/lib/x230-device/inbox/update
+echo garbage >> /var/lib/x230-device/inbox/update
+if /usr/local/sbin/x230-device boot; then exit 1; fi
+cmp kiosk.py /test/kiosk.py
+rm /var/lib/x230-device/inbox/update
+./install.sh disable-auto
+test ! -e /etc/init.d/x230-device
+test ! -e device-enabled
+test ! -L /etc/runlevels/default/x230-device
+/test/install.sh auto
 echo unrelated > /usr/local/sbin/x230-os
 if /test/install.sh system; then exit 1; fi
 grep -Fx unrelated /usr/local/sbin/x230-os
@@ -193,6 +230,9 @@ test ! -e /etc/sudoers.d/x230-kiosk-power
 test ! -e power.py
 cmp /tmp/installed /etc/inittab
 ./install.sh disable
+test ! -e /etc/init.d/x230-device
+test ! -e /usr/local/sbin/x230-device
+test ! -e device-enabled
 test ! -e "$rule"
 test ! -e system_info.py
 test ! -e /usr/local/bin/x230-kernel

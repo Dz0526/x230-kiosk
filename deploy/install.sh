@@ -239,7 +239,54 @@ disable_lid() {
     echo 'Lid suspend disabled.'
 }
 
+device_state=/var/lib/x230-device
+device_tool=/usr/local/sbin/x230-device
+device_service=/etc/init.d/x230-device
+check_device_files() {
+    for dest in "$device_tool" "$device_service"; do
+        original=$base/device.py
+        if [ "$dest" = "$device_service" ]; then original=$base/x230-device; fi
+        if [ -L "$dest" ] || { [ -e "$dest" ] && ! cmp -s "$original" "$dest"; }; then
+            fail "Refusing to change an unrelated file: $dest"
+        fi
+    done
+}
+
+enable_auto() {
+    [ -x "$base/kiosk.py" ] && [ -f "$base/feed" ] && [ -f "$base/server.crt" ] &&
+        [ "$(id -u dev)" -gt 0 ] || fail 'Install the dev kiosk first.'
+    [ -f device.py ] && [ -f device.bin ] && [ -f device.pub ] && [ -f x230-device ] ||
+        fail 'Download a new setup archive.'
+    [ -x /usr/bin/openssl ] || fail 'Install dev-libs/openssl first.'
+    cmp -s server.crt "$base/server.crt" && cmp -s feed "$base/feed" ||
+        fail 'Use the current home publisher.'
+    check_device_files
+    if [ -e "$base/device.pub" ] && ! cmp -s "$base/device.pub" device.pub; then
+        fail 'Device signing key differs. Restore the original publisher key.'
+    fi
+    [ ! -L "$device_state" ] && [ ! -L "$device_state/inbox" ] || fail 'Invalid device state directory.'
+    install -d -m755 -o root -g root "$device_state"
+    install -d -m700 -o dev -g "$(id -gn dev)" "$device_state/inbox"
+    install -m644 device.pub device.py x230-device "$base/"
+    install -Dm755 device.py "$device_tool"
+    if [ ! -f "$base/session.py" ]; then install -m644 session.py "$base/"; fi
+    "$device_tool" enroll < device.bin
+    install -m755 x230-device "$device_service"
+    if [ ! -L /etc/runlevels/default/x230-device ]; then rc-update add x230-device default; fi
+    touch "$base/device-enabled"
+    echo 'Device updates enabled. Save your work and reboot once.'
+}
+
+disable_auto() {
+    check_device_files
+    if [ -L /etc/runlevels/default/x230-device ]; then rc-update del x230-device default; fi
+    rm -f "$base/device-enabled" "$device_service" "$device_tool"
+    echo 'Device updates disabled. The pinned public key and recovery files were kept.'
+}
+
 case ${1:-install} in
+    auto) enable_auto; exit 0 ;;
+    disable-auto) disable_auto; exit 0 ;;
     system) enable_system; exit 0 ;;
     disable-system) disable_system; exit 0 ;;
     terminal) enable_terminal; exit 0 ;;
@@ -264,6 +311,7 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/device-enabled" ]; then disable_auto; fi
         if [ -f "$base/system_info.py" ]; then disable_system; fi
         if [ -f "$base/terminal.py" ]; then disable_terminal; fi
         if [ -f "$base/lid.py" ]; then disable_lid; fi
@@ -275,7 +323,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|updates|system|disable-system|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|auto|disable-auto|updates|system|disable-system|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

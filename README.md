@@ -20,7 +20,7 @@ systemctl --user daemon-reload
 systemctl --user enable --now x230-publisher.service
 ```
 
-`init` は初回のみ実行します。現在の作業ツリーから最初の版を作り、初期設定用URLとSHA-256を表示します。URLは24時間有効です。再発行するときは `python3 -B deploy/desktop.py setup` を使います。旧URLは無効になります。設定用ファイルには更新先が入るので公開しないでください。
+`init` は初回のみ実行します。現在の作業ツリーからホームの初版を、ローカルの `main` から本体用ファイルを作り、初期設定用URLとSHA-256を表示します。URLは24時間有効です。再発行するときは `python3 -B deploy/desktop.py setup` を使います。旧URLは無効になります。設定用ファイルには更新先が入るので公開しないでください。
 
 配信サービスはメインPCのユーザーセッションで動き、指定したLANのアドレスとサブネットに限定します。TCP 53317番を使います。LocalSendなどが同じポートを使うときは `systemctl --user stop x230-publisher` で一時停止し、利用後に `systemctl --user start x230-publisher` で再開できます。鍵と配信データは `~/.local/share/x230-publisher/` にあります。秘密鍵をX230にコピーする必要はありません。
 
@@ -206,13 +206,55 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O update.tgz URL &&
 
 ホームからの確認要求は、X230内のループバックでログインごとのキーを使って受け付けます。更新用のキーで電源は操作できません。手動起動版や初回設定前のホームでは更新状況を表示できません。
 
-### 普段の配信と復旧
+### 本体設定もLANで自動更新する
+
+**初回だけX230のroot端末で登録します。** 自動起動版に追加する機能です。受信用ブラウザの設定だけでは起動時の本体更新を登録できません。X230にはPython 3.11以降とOpenSSL 3が必要です。
+
+1. メインPCで配信プログラムを更新したら `systemctl --user restart x230-publisher` を実行し、`python3 -B deploy/desktop.py setup` で新しいURLを発行します。
+2. X230の `Ctrl+Alt+F2` でrootにログインし、次の `URL` を発行したアドレスに置き換えます。
+
+```sh
+cd "$(mktemp -d)" &&
+  wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O auto.tgz URL &&
+  tar --no-same-owner -xzf auto.tgz
+```
+
+3. 電池の詳細やTLPを初めて有効にする場合は、同じ場所で先に `sh x230-setup/install.sh system` を実行します。既に設定済みなら省略できます。次のコマンドで署名用公開鍵を登録し、現在有効な機能を署名済みの版に揃えます。
+
+```sh
+sh x230-setup/install.sh auto
+```
+
+4. `Device updates enabled.` が出たら作業を保存して一度再起動します。以降はホーム右上の更新マーク → 「本体設定」で確認できます。**「再起動で反映」と出たら、都合のよいときに再起動してください。** タブは自動で閉じません。
+
+#### 配信と適用の流れ
+
+- メインPCはローカルの `main` を約30秒ごとに確認します。本体用の対象ファイルが変わったときだけ、コミットから取り出して構文を検査し、[OpenSSLのEd25519署名](https://docs.openssl.org/3.0/man1/openssl-pkeyutl/#ed25519-and-ed448-algorithms)を付けます。未コミットの変更を配信する `desktop.py publish` はホーム専用です。
+- X230の `dev` がホームと一緒に約5分ごとに確認します。「今すぐ確認」でも取得できます。専用証明書で配信先を確認し、署名を検証してから `/var/lib/x230-device/inbox/` に保存します。本体用のsudo権限は追加しません。
+- 次回起動時、OpenRCの `x230-device` がネット接続を待たず、保存済みのデータをrootで再検証します。署名の不一致、以前の版の再送、対象外の名前、シンボリックリンク、登録後に手で変更された対象ファイルは拒否します。適用前に旧ファイルを保存し、書き込み中に中断した場合は次回起動時に復元して一時停止します。
+- 対象はログイン後の更新処理、セッション共通部、ローカルの管理スクリプトと、有効な電源・明るさ・蓋・ターミナル・システム情報・OS管理・試験用カーネルの各プログラムです。専用のバックライトルール、蓋のOpenRC設定、専用TLP設定も既存のものだけ更新します。新しい機能の初回有効化、パッケージ追加、sudoers、自動ログイン、署名検証プログラムと鍵の変更には個別の設定が必要です。Gentooのパッケージ更新とカーネルのインストールは自動実行しません。
+- **メインPCのローカル `main` へ取り込む内容は、X230でrootとして動く可能性があります。** 取り込む前に確認してください。秘密鍵 `~/.local/share/x230-publisher/device.key` はメインPCで保護し、安全な場所にバックアップします。秘密鍵は初回設定用アーカイブにも配信ファイルにも含めません。登録済みの公開鍵と異なる鍵への自動切り替えは行いません。
+
+#### 本体設定の復旧
+
+TTY2のrootで必要な操作だけ実行します。ホームの版を戻す操作とは独立しています。
+
+```sh
+x230-device status     # 適用済みの版、停止状態、直近のエラー
+x230-device pause      # 受信と起動時の適用を一時停止
+x230-device rollback   # 直前に変更したファイルを復元し、自動更新を停止
+x230-device resume     # 再開。受信済みの版も次回の起動で適用対象になる
+```
+
+起動後に不具合が分かった場合は `rollback` 後に再起動します。戻せるのは直近の変更1回分です。修正版を配信してから `resume` を実行し、再起動前にホームの「今すぐ確認」で受信した版を確認してください。本体更新の登録を外すときは `/usr/local/lib/x230-kiosk/install.sh disable-auto` を実行します。現在の設定、登録した公開鍵、復旧データは残ります。
+
+### ホームの配信と復旧
 
 1. メインPCのローカル `main` に `index.html`、`assets/`、`start-kiosk.sh` の変更をコミットします。配信サービスは約30秒ごとに確認し、構成ファイルとシェル、JavaScriptの構文を確認してから配信します。GitHubへのpushは不要です。未コミットの版を意図的に配信する場合のみ `python3 -B deploy/desktop.py publish` を実行します。
 2. X230は手元の版で起動し、起動時に一度、その後5分ごとに裏で確認します。失敗時は1分後に再試行します。専用の証明書で[HTTPS接続先を確認](https://docs.python.org/3/library/ssl.html#ssl.PROTOCOL_TLS_CLIENT)し、受信データのSHA-256と内容を確認してから `~/.local/share/x230-kiosk/current` を切り替えます。新しい起動スクリプトは次回起動時に `dev` の権限で実行されるため、配信元の変更は信頼できるものだけにします。
 3. ホーム表示中は30秒ごとに手元の版を確認します。入力やダイアログの操作がなく30秒以上経つとホームだけ再読み込みします。すぐに反映したいときはホームで `Ctrl+R` を押します。作業中の外部サイトやChrome自体は再起動しません。
 
-更新対象はホームのファイルとランチャーです。Gentoo、Chrome本体、更新処理自身、ログイン設定は対象外です。配信側のプログラムを変更したら `systemctl --user restart x230-publisher` で読み直します。X230側の更新処理や起動設定を変更した場合はセットアップ一式を再発行してインストールします。
+ホーム配信の対象はホームのファイルとランチャーです。Gentoo、Chrome本体、ログイン設定は対象外です。配信側のプログラムを変更したら `systemctl --user restart x230-publisher` で読み直します。本体設定の自動更新を有効にすると、対象のプログラムは次の再起動時に更新されます。自動更新の対象外の設定変更には、新しいセットアップ一式を使います。
 
 TTY2の `dev` で次のコマンドが使えます。
 
@@ -225,7 +267,7 @@ k=/usr/local/lib/x230-kiosk/kiosk.py
 tail ~/.local/share/x230-kiosk/session.log
 ```
 
-通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` で配信と復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
+通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` でホームと本体の配信、署名検証、中断時の復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
 
 Node.jsから `playwright` を読み込めてGoogle Chromeがインストールされていれば、`node --test tests/test_dialogs.cjs` でメニュー操作と復帰時の再読み込みを検証できます。一時プロファイルでスリープ時の時計の差を模擬します。
 
