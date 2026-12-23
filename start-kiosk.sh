@@ -47,8 +47,7 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
 	export XDG_RUNTIME_DIR="$kiosk_runtime_dir"
 fi
 
-# Chrome resolves a plain path to a specific release. Use a file URL to keep
-# the current symlink intact on startup and when pressing Alt+Home.
+# Keep the current symlink intact for new tabs and Alt+Home.
 url=$(python3 -I - "$page" "$profile_dir" <<'PY'
 import json
 import os
@@ -99,12 +98,14 @@ except (OSError, ValueError, TypeError, AttributeError) as exc:
 print(url)
 PY
 )
+# Let Chrome choose the startup tabs. A positional URL opens an extra tab
+# alongside the restored session on every launch.
 set -- dbus-run-session -- cage -s -- "$browser" \
 	--ozone-platform=wayland \
 	--no-first-run \
 	--no-default-browser-check \
 	--user-data-dir="$profile_dir" \
-	--homepage="$url" "$url"
+	--homepage="$url"
 
 if [ "$app_dir" = "$HOME/.local/share/x230-kiosk/current" ]; then
 	# This Gentoo session may not have UPower. Publish only the internal

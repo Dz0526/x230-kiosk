@@ -71,13 +71,18 @@ class Updates(unittest.TestCase):
         env = {"PATH": f"{self.data}:{os.environ['PATH']}", "HOME": str(self.data)}
         return subprocess.check_output([self.data / "current/start-kiosk.sh"], env=env, text=True)
 
-    def test_launcher_preserves_current_url(self):
-        # Chrome canonicalizes symlinks when given a plain filesystem path.
-        output = self.launch()
+    def test_launcher_leaves_startup_tabs_to_chrome(self):
         url = (self.data / "current/index.html").as_uri()
-        self.assertEqual(output.splitlines()[-2:], ["--homepage=" + url, url])
-        prefs = json.loads((self.chrome / "Default/Preferences").read_bytes())
+        args = self.launch().splitlines()
+        self.assertIn("--homepage=" + url, args)
+        self.assertNotIn(url, args)
+        path = self.chrome / "Default/Preferences"
+        prefs = json.loads(path.read_bytes())
         self.assertEqual(prefs["newtab_page_location_override"], url)
+        prefs["session"] = {"restore_on_startup": 1}
+        path.write_text(json.dumps(prefs))
+        self.assertEqual(self.launch().splitlines(), args)
+        self.assertEqual(json.loads(path.read_bytes()), prefs)
 
     def test_new_tab_preserves_existing_profile(self):
         path = self.chrome / "Profile 1/Preferences"
