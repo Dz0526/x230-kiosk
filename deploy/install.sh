@@ -55,13 +55,14 @@ install_updates() {
         fail 'Install the dev kiosk first.'
     python3 -I kiosk.py check
     install -m644 session.py home.zip "$base/"
+    if [ -f "$base/power.py" ]; then install -m644 power.py "$base/"; fi
     if [ -f "$base/brightness.py" ]; then install -m644 brightness.py "$base/"; fi
     install -m755 kiosk.py install.sh "$base/"
     echo 'Update menu enabled. Start a fresh dev session on tty1.'
 }
 
-terminal_rule() {
-    path=/etc/portage/$1/x230-terminal
+package_rule() {
+    path=/etc/portage/$1/$3
     if [ -L "$path" ] || { [ -e "$path" ] && [ "$(cat "$path")" != "$2" ]; }; then
         fail "Refusing to change an unrelated file: $path"
     fi
@@ -79,8 +80,8 @@ enable_terminal() {
     if ! command -v ttyd >/dev/null || ! command -v tmux >/dev/null; then
         command -v emerge >/dev/null || fail 'Portage is required to install ttyd and tmux.'
         if ! command -v ttyd >/dev/null; then
-            terminal_rule package.accept_keywords 'www-apps/ttyd ~amd64'
-            terminal_rule package.use 'net-libs/libwebsockets libuv ssl'
+            package_rule package.accept_keywords 'www-apps/ttyd ~amd64' x230-terminal
+            package_rule package.use 'net-libs/libwebsockets libuv ssl' x230-terminal
         fi
         emerge --ask --getbinpkg www-apps/ttyd app-misc/tmux
     fi
@@ -94,6 +95,88 @@ enable_terminal() {
 disable_terminal() {
     rm -f "$base/terminal.py"
     echo 'Terminal disabled. End the current dev session to stop the service.'
+}
+
+helper=/usr/local/sbin/x230-os
+kernel=/usr/local/bin/x230-kernel
+tlp_config=/etc/tlp.d/50-x230-kiosk.conf
+system_rule=/etc/sudoers.d/x230-kiosk-system
+system_policy="dev ALL=(root) NOPASSWD: $helper start, $helper performance, $helper balanced, $helper power-saver, $helper limit, $helper full, $helper check"
+check_system() {
+    if [ -L "$system_rule" ] || { [ -e "$system_rule" ] && [ "$(cat "$system_rule")" != "$system_policy" ]; }; then
+        fail "Refusing to change an unrelated file: $system_rule"
+    fi
+    for path in "$helper" "$kernel" "$tlp_config"; do
+        if [ -L "$path" ] || { [ -e "$path" ] && ! cmp -s "$base/${path##*/}" "$path"; }; then
+            fail "Refusing to change an unrelated file: $path"
+        fi
+    done
+}
+
+enable_system() {
+    [ -f system_info.py ] && [ -f maintenance.py ] && [ -f x230-kernel ] && [ -f 50-x230-kiosk.conf ] ||
+        fail 'Use the updated setup archive.'
+    [ -x "$base/kiosk.py" ] && [ "$(id -u dev)" -gt 0 ] || fail 'Install the dev kiosk first.'
+    check_system
+    for service in power-profiles-daemon tuned laptop-mode; do
+        if [ -L "/etc/runlevels/default/$service" ] || rc-service "$service" status >/dev/null 2>&1; then
+            fail "Check the conflicting power manager first: $service"
+        fi
+    done
+    if [ ! -x /usr/bin/sudo ] || ! command -v visudo >/dev/null; then
+        emerge --ask --getbinpkg app-admin/sudo
+    fi
+    grep -Eq '^[[:space:]]*[@#]includedir[[:space:]]+/etc/sudoers.d/?[[:space:]]*$' /etc/sudoers ||
+        fail 'Check the /etc/sudoers.d includedir with visudo.'
+    visudo -cq || fail 'Fix the existing sudoers configuration first.'
+    setup_tlp=no
+    if [ -f "$base/50-x230-kiosk.conf" ]; then setup_tlp=yes; fi
+    if ! portageq has_version / '>=sys-power/tlp-1.9'; then
+        if [ ! -x /usr/sbin/tlp ]; then
+            package_rule package.use 'sys-power/tlp -ppd -rdw' x230-system
+            setup_tlp=yes
+        fi
+        emerge --ask --getbinpkg '>=sys-power/tlp-1.9'
+    fi
+    [ -x /etc/init.d/tlp ] && [ -x /usr/sbin/tlp ] && command -v tlp-stat >/dev/null &&
+        portageq has_version / '>=sys-power/tlp-1.9' || fail 'Install TLP 1.9+ with OpenRC.'
+    [ -d /etc/sudoers.d ] || install -d -m750 /etc/sudoers.d
+    tmp=$(mktemp /etc/sudoers.d/.x230-system.XXXXXXXX)
+    trap 'rm -f "$tmp"' EXIT
+    printf '%s\n' "$system_policy" > "$tmp"
+    chmod 440 "$tmp"
+    visudo -cqf "$tmp" || fail 'Invalid X230 sudoers rule.'
+    install_updates
+    if [ "$setup_tlp" = yes ]; then
+        install -m644 50-x230-kiosk.conf "$base/"
+        install -Dm644 50-x230-kiosk.conf "$tlp_config"
+    else
+        echo 'Existing TLP profiles kept.'
+    fi
+    if ! rc-service tlp status >/dev/null 2>&1; then rc-service tlp start; fi
+    if [ ! -L /etc/runlevels/default/tlp ]; then
+        rc-update add tlp default
+        touch "$base/tlp-enabled"
+    fi
+    install -Dm755 maintenance.py "$helper"
+    install -Dm755 x230-kernel "$kernel"
+    install -m644 maintenance.py "$base/x230-os"
+    install -m644 x230-kernel system_info.py "$base/"
+    mv -f "$tmp" "$system_rule"
+    echo 'System controls enabled. Start a fresh dev session on tty1.'
+}
+
+disable_system() {
+    check_system
+    if [ -f "$base/50-x230-kiosk.conf" ]; then
+        rm -f "$tlp_config" "$base/50-x230-kiosk.conf"
+    fi
+    rm -f "$system_rule" "$helper" "$kernel" "$base/system_info.py" "$base/x230-os" "$base/x230-kernel"
+    if [ -f "$base/tlp-enabled" ]; then
+        if [ -L /etc/runlevels/default/tlp ]; then rc-update del tlp default; fi
+        rm -f "$base/tlp-enabled"
+    fi
+    echo 'System controls disabled. Reboot to finish. TLP remains installed.'
 }
 
 backlight=99-x230-kiosk-brightness.rules
@@ -157,6 +240,8 @@ disable_lid() {
 }
 
 case ${1:-install} in
+    system) enable_system; exit 0 ;;
+    disable-system) disable_system; exit 0 ;;
     terminal) enable_terminal; exit 0 ;;
     disable-terminal) disable_terminal; exit 0 ;;
     lid) enable_lid; exit 0 ;;
@@ -179,6 +264,7 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        if [ -f "$base/system_info.py" ]; then disable_system; fi
         if [ -f "$base/terminal.py" ]; then disable_terminal; fi
         if [ -f "$base/lid.py" ]; then disable_lid; fi
         if [ -f "$base/brightness.py" ]; then disable_brightness; fi
@@ -189,7 +275,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|updates|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|updates|system|disable-system|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

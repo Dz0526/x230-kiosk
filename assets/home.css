@@ -467,7 +467,7 @@ dialog img { width: 26px; }
   h1 { align-self: flex-start; }
   h1 span { font-size: 19px; }
   h1 span::after { margin-bottom: 10px; width: 5px; height: 5px; }
-  #battery { position: absolute; left: 0; bottom: 0; font-size: 11px; gap: 3px; }
+  #battery { position: absolute; left: 0; bottom: 0; height: auto; font-size: 11px; gap: 3px; }
   #battery svg { width: 18px; height: 12px; }
   #battery .bolt { width: 7px; height: 12px; }
 }
@@ -483,4 +483,59 @@ dialog img { width: 26px; }
 @media (max-width: 340px) {
   header { gap: 1px; }
   #battery .bolt { display: none; }
+}
+
+header #battery:not(:hover) { border: 0; background: transparent; }
+#system-dialog { width: min(500px, 94%); font-size: 14px; font-variant-numeric: tabular-nums; }
+#system-dialog p { margin: 10px 0; font-size: 13px; }
+#system-dialog p:empty, #system-dialog dl:empty, #system-dialog ol:empty { display: none; }
+.system-tabs, .system-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.system-tabs { margin: 14px 0 18px; padding: 4px; border: 1px solid var(--line); border-radius: 14px; }
+.system-tabs button[aria-pressed="true"], .system-row button {
+  background: var(--focus);
+  color: var(--page);
+  font-weight: 600;
+}
+.system-stats > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px 4px;
+  text-align: center;
+  font-size: 12px;
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 10px;
+}
+.system-stats strong { color: var(--text); font-size: clamp(14px, 3.6vw, 20px); }
+#system-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin: 16px 0; }
+#system-dialog dt, #sys-profile, #sys-sample { color: var(--muted); }
+#system-dialog dd { text-align: right; margin: 0; overflow-wrap: anywhere; }
+.system-row:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.system-row > :first-child { margin-right: auto; }
+.system-row select, .system-row button { padding: 0 12px; height: 36px; }
+.system-row select { background: var(--panel); color: var(--text); font: inherit; border: 1px solid var(--line); border-radius: 9px; }
+.system-row button:hover { filter: brightness(.92); }
+#system-dialog :is(ol, ul) { max-height: 150px; overflow: auto; padding-left: 24px; overflow-wrap: anywhere; }
+#sys-results li, #sys-packages li { padding: 3px; }
+#sys-packages summary { cursor: pointer; }
+#open-os, #system-dialog #system-notice { color: var(--focus); }
+#open-os { margin-top: 12px; padding: 0 10px; background: var(--panel); }
+@media (max-height: 670px) {
+  #system-dialog { padding-block: 14px; }
+  #system-dialog p { line-height: 1.5; margin: 7px 0 0; }
+  #system-dialog dl { gap: 7px; margin: 12px 0; }
+  .system-tabs { margin: 8px 0 12px; }
+  .system-row:not([hidden]) { padding-top: 9px; margin-top: 9px; }
+}
+@media (max-width: 420px) {
+  #system-dialog { padding: 14px; }
+  .system-tabs button, .system-row button, .system-row select { font-size: 13px; padding: 0 7px; }
 }

@@ -19,6 +19,7 @@ import time
 from urllib.parse import urlsplit
 import zipfile
 
+SESSION_START = time.clock_gettime(time.CLOCK_BOOTTIME)
 BASE = Path(__file__).resolve().parent
 if sys.flags.isolated:
     sys.path.insert(0, str(BASE))
@@ -247,22 +248,46 @@ class UpdateServer(LocalServer):
 def run_session():
     updates = Updates()
     config = DATA / "update-session.js"
+    launcher = DATA / "current/start-kiosk.sh"
+    env = os.environ.copy()
+    boot = None
     with ExitStack() as services:
         services.enter_context(serve(config, UpdateServer, updates))
         local = (pwd.getpwuid(os.getuid()).pw_name == "dev" and
                  os.isatty(0) and os.ttyname(0) == "/dev/tty1")
+        if local and (BASE / "system_info.py").is_file():
+            from system_info import Boot, SystemServer
+            boot = Boot(DATA, SESSION_START)
+            services.enter_context(serve(DATA / "system-session.js", SystemServer, boot))
+        # Share this interpreter with the power service on compatible releases.
+        if (local and (BASE / "power.py").is_file() and Path("/etc/gentoo-release").is_file()
+                and b"X230_POWER_MANAGED" in launcher.read_bytes()):
+            from power import PowerServer
+            if issubclass(PowerServer, LocalServer):
+                services.enter_context(serve(DATA / "power-session.js", PowerServer))
+                env["X230_POWER_MANAGED"] = "1"
         if local and (BASE / "terminal.py").is_file():
             from terminal import TerminalServer
             services.enter_context(serve(DATA / "terminal-session.js", TerminalServer))
         if local and (BASE / "brightness.py").is_file():
             from brightness import BrightnessServer
             services.enter_context(serve(DATA / "brightness-session.js", BrightnessServer))
-        with subprocess.Popen([DATA / "current/start-kiosk.sh"]) as browser:
-            threading.Thread(target=updates.poll, daemon=True).start()
+        def after_launch():
+            # Avoid network, verification and installation work during first paint.
+            # An older home or a failed page must not block recovery updates.
+            if boot:
+                boot.ready.wait(6)
+            if not updates.stopped:
+                updates.poll()
+
+        with subprocess.Popen([launcher], env=env) as browser:
+            threading.Thread(target=after_launch, daemon=True).start()
             try:
                 return browser.wait()
             finally:
                 updates.stop()
+                if boot:
+                    boot.ready.set()
 
 
 def main():

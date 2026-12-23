@@ -1,0 +1,52 @@
+#!/bin/sh
+# Prepare an isolated test build, without installing a kernel or changing /boot.
+set -eu
+fail() { echo "X230: $*" >&2; exit 1; }
+[ "$(id -u)" -ne 0 ] || fail 'Run as dev.'
+case "$*" in
+    '') ;;
+    --build) command -v bc >/dev/null || fail 'Install the bc command before building the kernel.' ;;
+    *) fail 'Usage: x230-kernel [--build]' ;;
+esac
+unset KCONFIG_CONFIG KBUILD_OUTPUT KBUILD_EXTMOD
+source_dir=${KERNEL_SRC:-/usr/src/linux}
+[ -x "$source_dir/scripts/config" ] || fail 'Set KERNEL_SRC to a clean Linux source tree.'
+[ ! -e "$source_dir/.config" ] && [ ! -d "$source_dir/include/config" ] &&
+    [ ! -d "$source_dir/arch/x86/include/generated" ] ||
+    fail 'Use a clean source tree. Keep your current build intact.'
+[ "$(uname -m)" = x86_64 ] || fail 'Expected amd64.'
+running=$(uname -r)
+out=$(mktemp -d "$HOME/x230-kernel.XXXXXXXX")
+echo "Build directory: $out"
+if [ -r /proc/config.gz ]; then
+    gzip -dc /proc/config.gz > "$out/original"
+elif [ -r "/boot/config-$running" ]; then
+    cp "/boot/config-$running" "$out/original"
+else
+    fail 'Cannot read the running kernel configuration.'
+fi
+grep -qx 'CONFIG_X86_64=y' "$out/original" || fail 'Expected an x86-64 config.'
+cp "$out/original" "$out/.config"
+config() { "$source_dir/scripts/config" --file "$out/.config" "$@"; }
+config --set-str LOCALVERSION "-x230-test" --disable LOCALVERSION_AUTO \
+    --enable CPU_IDLE --enable INTEL_IDLE --enable CPU_FREQ --enable X86_INTEL_PSTATE \
+    --enable SUSPEND --enable IKCONFIG --enable IKCONFIG_PROC
+if command -v lz4 >/dev/null && grep -qx 'CONFIG_HAVE_KERNEL_LZ4=y' "$out/original"; then
+    for method in GZIP BZIP2 LZMA XZ LZO ZSTD UNCOMPRESSED; do config --disable "KERNEL_$method"; done
+    config --enable KERNEL_LZ4
+fi
+make -C "$source_dir" O="$out" olddefconfig
+grep -qx 'CONFIG_LOCALVERSION="-x230-test"' "$out/.config" || fail 'Missing test suffix.'
+for feature in SUSPEND ACPI_BATTERY ACPI_BUTTON DRM_I915 THINKPAD_ACPI INPUT_EVDEV SATA_AHCI EXT4_FS; do
+    if grep -Eq "^CONFIG_$feature=(y|m)$" "$out/original"; then
+        grep -Eq "^CONFIG_$feature=(y|m)$" "$out/.config" || fail "Lost CONFIG_$feature"
+    fi
+done
+diff -u "$out/original" "$out/.config" > "$out/config.diff" || [ "$?" -eq 1 ]
+echo "Review changes: $out/config.diff"
+grep -E '^CONFIG_(KERNEL_[A-Z0-9]+|INTEL_IDLE|X86_INTEL_PSTATE|SUSPEND|DRM_I915|THINKPAD_ACPI)=' "$out/.config" || :
+if [ "${1:-}" = --build ]; then
+    make -C "$source_dir" O="$out" -j2 bzImage modules
+    echo "Test image: $out/arch/x86/boot/bzImage"
+fi
+echo 'No boot entries, modules or installed kernels have been changed.'

@@ -120,6 +120,50 @@ LANでこの機能を受け取ったら、起動スクリプトの更新を反�
 
 自動起動版は `dev` の権限で [Linuxの電源情報](https://docs.kernel.org/power/power_supply_class.html) を読みます。`/sys/class/power_supply/BAT*` のうち、装着されていて残量を読み取れる最初のバッテリーを使用します。残量と状態は端末内でのみ扱います。本体とホームでそれぞれ10秒ごとに確認するため、表示まで約20秒かかる場合があります。ホームが非表示の間は、残量表示、時計、復帰検知、ホームの版確認のタイマーを止めます。手動起動版ではChromeから残量を取得できる場合に表示します。メインPCでは `bash tests/test_battery.sh` で模擬バッテリーを使った読み取りと終了時の後片付けを検証できます。
 
+### 電池・電源、起動時間、Gentoo更新を有効にする
+
+自動起動版の電池マークから「X230 システム」を開きます。初回はメインPCで `python3 -B deploy/desktop.py setup` を実行し、X230の `Ctrl+Alt+F2` でrootにログインします。下記の `URL` を発行されたアドレスに置き換えてください。
+
+```sh
+cd "$(mktemp -d)" &&
+  wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O system.tgz URL &&
+  tar --no-same-owner -xzf system.tgz &&
+  sh x230-setup/install.sh system
+```
+
+不足していれば `app-admin/sudo` と [TLP 1.9以降](https://github.com/gentoo/gentoo/tree/master/sys-power/tlp) の導入内容が表示されます。内容を確認して承認します。新規のTLPには `/etc/portage/package.use/x230-system` で `-ppd -rdw` を指定し、OpenRCのdefaultに登録します。別の電源管理サービスが動いている場合は先に構成を確認してください。**「System controls enabled.」が出たら、作業を保存して一度再起動します。** ホームの受信だけではroot用のプログラムは更新されません。
+
+解除はTTY2のrootで `/usr/local/lib/x230-kiosk/install.sh disable-system` を実行し、再起動します。専用のsudoersとコマンド、本機能が追加したTLP設定と自動起動登録を取り除きます。既存の自動起動登録、インストール済みパッケージ、PortageのUSE設定、更新ログとバックアップは残ります。
+
+#### 電池と電源モード
+
+- **消費電力**と推定残り時間は放電時の目安です。健康度は満充電容量を設計容量で割った値です。電荷量しか報告しない機種では電圧からWhを概算し、不明な値は「—」で示します。
+- **60秒の平均**で用途を選んで「計測開始」を押し、KindleやT3 Codeのタブに移ります。10秒ごとに6回測り、直近6件をログアウトまで保持します。用途は自分で付けるラベルです。閲覧履歴やタブの情報は収集しません。比較時は画面輝度と作業内容を揃えてください。
+- **自動**は [TLPの自動選択](https://linrunner.de/tlp/usage/tlp.html) に戻します。新規セットアップではAC接続で高性能、電池で標準です。省電力ではTurbo Boostを無効にし、対応する `intel_pstate` の性能上限を60%にします。既存のTLPにはこの設定を追加しません。`tlp-stat -m` で現在のモード、`tlp-stat -p` でCPUの設定を確認できます。
+- **読書**は省電力に切り替え、明るさ調整が設定済みなら25%を超える画面を一度だけ約25%に下げます。モードを戻した後の明るさは太陽マークで調整します。
+- BAT0で開始・停止しきい値を読み取れる場合だけ、充電開始75%・上限80%と満充電を選べます。TLPの一時変更です。再起動や設定の再適用後は表示で確認してください。
+
+#### 起動時間とカーネル
+
+「起動」はカーネル起動から最初のホーム描画までの目安と前回との差です。BIOSの時間は含みません。初回の導入や手動再ログイン直後は長く出ることがあるため、通常の再起動同士で比較します。同じ起動中にタブを開き直しても記録は変わりません。電源メニューはログイン時のPythonプロセスで動き、LAN更新の初回確認は描画後または6秒後に開始します。
+
+カーネルを試す場合は、稼働中の設定が `/proc/config.gz` または `/boot/config-$(uname -r)` から読めることと、対応する未ビルドのLinuxソースが必要です。Webターミナルなどで **dev** として実行します。
+
+```sh
+x230-kernel
+```
+
+標準のソースは `/usr/src/linux`、変更する場合は `KERNEL_SRC=/path/to/linux x230-kernel` とします。[Kbuildの別ディレクトリビルド](https://docs.kernel.org/kbuild/kbuild.html) を使い、`~/x230-kernel.XXXXXXXX/` に元の設定、試験用の `.config`、`config.diff` を作成します。Intelのアイドル制御と周波数制御、サスペンド、実行中の設定の読み出しを有効にし、対応する場合はLZ4圧縮を選びます。変更内容を確認してから、同じソースで `x230-kernel --build` を実行すると、新しい作業用ディレクトリで設定を再生成し、`-j2` でイメージとモジュールをビルドします。ビルドには `bc` など通常のカーネルビルド用ツールが必要です。試験用の接尾辞は `-x230-test` です。インストールやブートローダー変更は行いません。実機で試す際は現行カーネルと起動項目を必ず残してください。
+
+#### Gentooの更新と中断時の確認
+
+1. 「OS 更新」→「更新を確認」で `emerge --sync` と [Portageの更新シミュレーション](https://dev.gentoo.org/~zmedico/portage/doc/man/emerge.1.html) を実行します。更新ボタンからも開けます。同期にはX230からリポジトリへの接続が必要です。設定済みのバイナリ配信元を使い、`@world` のバイナリ件数、要ビルド件数、Chromeとカーネル関連の候補を表示します。
+2. **ACを接続し、蓋を開けたまま**、TTY2のrootで `eselect news read` を確認し、`/usr/local/sbin/x230-os apply` を実行します。Portageが依存関係を再計算します。最終的な一覧、特にカーネルやブート関連の変更を確認してから承認します。設定変更の自動承認、不要パッケージ削除、自動再起動はありません。
+3. 完了後は必要に応じて `dispatch-conf` で設定差分、`emerge --pretend @preserved-rebuild` で再ビルド候補を確認します。適用前の `/etc/portage` とworld関連ファイルは直近1回分を `/var/lib/x230-os/before-apply.tgz` に保存します。インストール済みのパッケージやディスク全体を復元する機能はありません。
+4. 中断時はrootで `x230-os status`、確認ログ `/var/lib/x230-os/last.log` と適用ログ `/var/log/emerge.log` を調べます。適用中の問題を解決してから、Portageに再開情報がある場合は `emerge --resume --ask` で内容を確認します。再度「更新を確認」で状態を取り直せます。
+
+ホームの操作はログインごとの専用キーで確認します。TTY1表示中の `dev` に限り、固定の電源モード・充電操作と更新確認をsudoで許可します。Webターミナルの `dev` もこの範囲で操作できます。更新の適用はroot端末でのみ行えます。メインPCでのパッケージビルドやGentoo本体の自動配信は含みません。
+
 ### ホームからシャットダウン・再起動する
 
 ホーム右上の電源マークを押し、「シャットダウン」か「再起動」を選びます。作業を保存したことを確認して、赤いボタンを押すと実行します。確認中は `Esc` で取り消せます。外部サイトを開いているときは先に `Alt+Home` で戻ります。
@@ -165,7 +209,7 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O update.tgz URL &&
 ### 普段の配信と復旧
 
 1. メインPCのローカル `main` に `index.html`、`assets/`、`start-kiosk.sh` の変更をコミットします。配信サービスは約30秒ごとに確認し、構成ファイルとシェル、JavaScriptの構文を確認してから配信します。GitHubへのpushは不要です。未コミットの版を意図的に配信する場合のみ `python3 -B deploy/desktop.py publish` を実行します。
-2. X230は手元の版で起動し、裏で即時、その後5分ごとに確認します。失敗時は1分後に再試行します。専用の証明書で[HTTPS接続先を確認](https://docs.python.org/3/library/ssl.html#ssl.PROTOCOL_TLS_CLIENT)し、受信データのSHA-256と内容を確認してから `~/.local/share/x230-kiosk/current` を切り替えます。新しい起動スクリプトは次回起動時に `dev` の権限で実行されるため、配信元の変更は信頼できるものだけにします。
+2. X230は手元の版で起動し、起動時に一度、その後5分ごとに裏で確認します。失敗時は1分後に再試行します。専用の証明書で[HTTPS接続先を確認](https://docs.python.org/3/library/ssl.html#ssl.PROTOCOL_TLS_CLIENT)し、受信データのSHA-256と内容を確認してから `~/.local/share/x230-kiosk/current` を切り替えます。新しい起動スクリプトは次回起動時に `dev` の権限で実行されるため、配信元の変更は信頼できるものだけにします。
 3. ホーム表示中は30秒ごとに手元の版を確認します。入力やダイアログの操作がなく30秒以上経つとホームだけ再読み込みします。すぐに反映したいときはホームで `Ctrl+R` を押します。作業中の外部サイトやChrome自体は再起動しません。
 
 更新対象はホームのファイルとランチャーです。Gentoo、Chrome本体、更新処理自身、ログイン設定は対象外です。配信側のプログラムを変更したら `systemctl --user restart x230-publisher` で読み直します。X230側の更新処理や起動設定を変更した場合はセットアップ一式を再発行してインストールします。
@@ -184,6 +228,8 @@ tail ~/.local/share/x230-kiosk/session.log
 通信に失敗したらX230の時計、メインPCのIP、`journalctl --user -u x230-publisher` を確認します。メインPCでは `python3 -B -m unittest discover -s tests` で配信と復旧を、`bash tests/test_boot.sh` でBubblewrap内の起動設定を検証できます。後者は実機のGPUやログイン処理の検証を含みません。
 
 Node.jsから `playwright` を読み込めてGoogle Chromeがインストールされていれば、`node --test tests/test_dialogs.cjs` でメニュー操作と復帰時の再読み込みを検証できます。一時プロファイルでスリープ時の時計の差を模擬します。
+
+`python3 -B tests/system_ui.py` では模擬バッテリーと模擬更新候補で、電池表示、読書モード、起動計測、OS更新画面を確認できます。実機への電源操作やパッケージ変更は行いません。
 
 さらにttydとtmuxが使える環境では、一般ユーザーで `python3 -B tests/terminal_ui.py` を実行すると、一時ホームでChromeからシェル入力、再接続、模擬SSH、明るさの自動調整を確認できます。
 

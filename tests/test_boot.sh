@@ -18,6 +18,14 @@ cp /usr/bin/true "$d/etc/init.d/seatd"
 cat > "$d/rc-service" <<'SERVICE'
 #!/bin/sh
 set -eu
+if [ "$1" = tlp ]; then
+    case "$2" in
+        status) test -f /run/tlp-started ;;
+        start) test -x /etc/init.d/tlp && touch /run/tlp-started ;;
+        *) exit 1 ;;
+    esac
+    exit 0
+fi
 [ "$1" = x230-lid ]
 case "$2" in
     status) test -f /run/lid-started ;;
@@ -30,11 +38,11 @@ cat > "$d/rc-update" <<'UPDATE'
 #!/bin/sh
 set -eu
 [ "$2" != seatd ] || exit 0
-[ "$2" = x230-lid ] && [ "$3" = default ] || exit 1
+{ [ "$2" = x230-lid ] || [ "$2" = tlp ]; } && [ "$3" = default ] || exit 1
 mkdir -p /etc/runlevels/default
 case "$1" in
-    add) ln -sf /etc/init.d/x230-lid /etc/runlevels/default/x230-lid ;;
-    del) rm /etc/runlevels/default/x230-lid ;;
+    add) ln -sf "/etc/init.d/$2" "/etc/runlevels/default/$2" ;;
+    del) rm "/etc/runlevels/default/$2" ;;
     *) exit 1 ;;
 esac
 UPDATE
@@ -42,13 +50,23 @@ chmod +x "$d"/rc-*
 cat > "$d/emerge" <<'EMERGE'
 #!/bin/sh
 set -eu
+if [ "$*" = '--ask --getbinpkg >=sys-power/tlp-1.9' ]; then
+    grep -Fx 'sys-power/tlp -ppd -rdw' /etc/portage/package.use/x230-system
+    ln -s /bin/true /usr/sbin/tlp
+    ln -s /bin/true /etc/init.d/tlp
+    exit 0
+fi
 test "$*" = '--ask --getbinpkg www-apps/ttyd app-misc/tmux'
 grep -Fx 'www-apps/ttyd ~amd64' /etc/portage/package.accept_keywords/x230-terminal
 grep -Fx 'net-libs/libwebsockets libuv ssl' /etc/portage/package.use/x230-terminal
 ln -s /bin/true /usr/sbin/ttyd
 ln -s /bin/true /usr/sbin/tmux
 EMERGE
-chmod +x "$d/emerge"
+cat > "$d/portageq" <<'QUERY'
+#!/bin/sh
+test "$*" = 'has_version / >=sys-power/tlp-1.9' && test -x /usr/sbin/tlp
+QUERY
+chmod +x "$d/emerge" "$d/portageq"
 printf '%s\n' 'c1:12345:respawn:/sbin/agetty 38400 tty1 linux' \
     'c2:2345:respawn:/sbin/agetty 38400 tty2 linux' > "$d/etc/inittab"
 bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
@@ -58,6 +76,7 @@ bwrap --unshare-all --uid 0 --gid 0 --die-with-parent --dev /dev --proc /proc \
     --ro-bind /usr/bin/true /usr/sbin/cage --ro-bind "$d/rc-update" /usr/sbin/rc-update \
     --ro-bind "$d/rc-service" /usr/sbin/rc-service \
     --ro-bind "$d/emerge" /usr/sbin/emerge \
+    --ro-bind /usr/bin/true /usr/sbin/tlp-stat --ro-bind "$d/portageq" /usr/sbin/portageq \
     --ro-bind /usr/bin/true /usr/sbin/google-chrome-stable --ro-bind /usr/bin/true /usr/sbin/dbus-run-session \
     --ro-bind /usr/bin/false /usr/bin/systemctl \
     --ro-bind "$d/x230-setup" /test --tmpfs /tmp /bin/bash -eu <<'INNER'
@@ -78,6 +97,37 @@ python3 -I kiosk.py check
 cmp /tmp/installed /etc/inittab
 test ! -e power.py
 test ! -e terminal.py
+test ! -e system_info.py
+mkdir -p /var/lib /usr/local/sbin
+echo unrelated > /usr/local/sbin/x230-os
+if /test/install.sh system; then exit 1; fi
+grep -Fx unrelated /usr/local/sbin/x230-os
+rm /usr/local/sbin/x230-os
+/test/install.sh system
+/test/install.sh system
+cmp system_info.py /test/system_info.py
+cmp /usr/local/sbin/x230-os /test/maintenance.py
+cmp /usr/local/bin/x230-kernel /test/x230-kernel
+cmp /etc/tlp.d/50-x230-kiosk.conf /test/50-x230-kiosk.conf
+cmp feed /tmp/original-feed
+test -L /etc/runlevels/default/tlp
+test -e /run/tlp-started
+visudo -c
+rule=/etc/sudoers.d/x230-kiosk-system
+test "$(stat -c %a "$rule")" = 440
+test "$(grep -o '/usr/local/sbin/x230-os [a-z-]*' "$rule" | wc -l)" = 7
+grep -Fq '/usr/local/sbin/x230-os check' "$rule"
+if grep -Eq 'apply|emerge|\*' "$rule"; then exit 1; fi
+/usr/local/sbin/x230-os status
+if /usr/local/sbin/x230-os apply; then exit 1; fi
+./install.sh disable-system
+test ! -e /etc/tlp.d/50-x230-kiosk.conf
+test ! -e "$rule"
+test ! -e /usr/local/sbin/x230-os
+test ! -L /etc/runlevels/default/tlp
+/usr/sbin/rc-update add tlp default
+/test/install.sh system
+test ! -e /etc/tlp.d/50-x230-kiosk.conf
 /test/install.sh terminal
 /test/install.sh terminal
 cmp terminal.py /test/terminal.py
@@ -143,6 +193,10 @@ test ! -e /etc/sudoers.d/x230-kiosk-power
 test ! -e power.py
 cmp /tmp/installed /etc/inittab
 ./install.sh disable
+test ! -e "$rule"
+test ! -e system_info.py
+test ! -e /usr/local/bin/x230-kernel
+test -L /etc/runlevels/default/tlp
 test ! -e terminal.py
 test ! -e /run/lid-started
 test ! -L /etc/runlevels/default/x230-lid

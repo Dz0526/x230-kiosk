@@ -157,7 +157,7 @@ while os.getppid() == int(sys.argv[2]):
 PY
 	battery_pid=$!
 	power=/usr/local/lib/x230-kiosk/power.py
-	if [ -r "$power" ]; then
+	if [ -r "$power" ] && [ "${X230_POWER_MANAGED:-}" != 1 ]; then
 		set -- /usr/bin/python3 -I "$power" "$@"
 	fi
 fi

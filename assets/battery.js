@@ -20,6 +20,7 @@
     level.textContent = valid ? percent + '%' : '—%';
     state.textContent = low ? '残量低下' : ['charging', 'full', 'idle'].includes(status) ? labels[status] : '';
     meter.title = valid ? 'バッテリー残量 ' + percent + '%　' + labels[status] : 'バッテリー情報を取得できません';
+    meter.title += '　電池・電源、起動、OS 更新を開く';
     meter.setAttribute('aria-label', meter.title);
   }
 
