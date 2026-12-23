@@ -23,6 +23,7 @@ cp /usr/bin/true "$d/etc/init.d/seatd"
 cat > "$d/rc-service" <<'SERVICE'
 #!/bin/sh
 set -eu
+if [ "$1" = waydroid ]; then test "$2" = start; exit; fi
 if [ "$1" = tlp ]; then
     case "$2" in
         status) test -f /run/tlp-started ;;
@@ -43,7 +44,7 @@ cat > "$d/rc-update" <<'UPDATE'
 #!/bin/sh
 set -eu
 [ "$2" != seatd ] || exit 0
-{ [ "$2" = x230-lid ] || [ "$2" = tlp ] || [ "$2" = x230-device ]; } && [ "$3" = default ] || exit 1
+{ [ "$2" = x230-lid ] || [ "$2" = tlp ] || [ "$2" = x230-device ] || [ "$2" = waydroid ]; } && [ "$3" = default ] || exit 1
 mkdir -p /etc/runlevels/default
 case "$1" in
     add) ln -sf "/etc/init.d/$2" "/etc/runlevels/default/$2" ;;
@@ -126,6 +127,27 @@ test "$(stat -c %a /var/lib/x230-device/inbox)" = 700
 test ! -e terminal.py
 test ! -e system_info.py
 test ! -e /etc/sudoers.d/x230-kiosk-system
+# Neither the existing device enrollment nor an update may opt in to Sway.
+test ! -e desktop-enabled
+printf '#!/bin/sh\necho dev L\n' > /usr/sbin/passwd
+chmod +x /usr/sbin/passwd
+if ./install.sh desktop; then exit 1; fi
+test ! -e desktop-enabled
+printf '#!/bin/sh\necho dev P\n' > /usr/sbin/passwd
+printf '#!/bin/sh\necho --ready-fd\n' > /usr/sbin/swaylock
+chmod +x /usr/sbin/swaylock
+for tool in sway swaymsg amixer foot nmcli nmtui; do ln -s /bin/true /usr/sbin/$tool; done
+mkdir /etc/pam.d
+echo test > /etc/pam.d/swaylock
+./install.sh desktop
+/test/install.sh desktop
+test -f desktop-enabled
+./install.sh android-check
+if ./install.sh android; then exit 1; fi
+test ! -f waydroid-enabled
+./install.sh disable-desktop
+test ! -f desktop-enabled
+cmp /tmp/installed /etc/inittab
 cp /test/device.bin /var/lib/x230-device/inbox/update
 echo garbage >> /var/lib/x230-device/inbox/update
 if /usr/local/sbin/x230-device boot; then exit 1; fi

@@ -140,12 +140,18 @@ PY
 )
 # Let Chrome choose the startup tabs. A positional URL opens an extra tab
 # alongside the restored session on every launch.
-set -- dbus-run-session -- cage -s -- "$browser" \
+set -- "$browser" \
 	--ozone-platform=wayland \
 	--no-first-run \
 	--no-default-browser-check \
 	--user-data-dir="$profile_dir" \
 	--homepage="$url"
+
+if [ "${X230_DESKTOP:-}" = 1 ]; then
+	set -- dbus-run-session -- /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py sway "$@"
+else
+	set -- dbus-run-session -- cage -s -- "$@"
+fi
 
 if [ "$app_dir" = "$HOME/.local/share/x230-kiosk/current" ]; then
 	# This Gentoo session may not have UPower. Publish only the internal

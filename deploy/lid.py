@@ -2,6 +2,9 @@
 import fcntl
 import os
 from pathlib import Path
+import pwd
+import socket
+import struct
 import sys
 import syslog
 import time
@@ -9,6 +12,7 @@ import time
 INPUT = Path("/sys/class/input")
 DEVICES = Path("/dev/input")
 POWER = Path("/sys/power")
+DESKTOP = Path("/usr/local/lib/x230-kiosk/desktop-enabled")
 # Linux amd64 EVIOCGSW(1) from linux/input.h. SW_LID is bit zero.
 EVIOCGSW = 0x8001451B
 
@@ -41,10 +45,29 @@ def sleep_mode():
     raise OSError("No suspend mode in /sys/power/state. Check CONFIG_SUSPEND.")
 
 
+def lock_session():
+    # Only dev's live compositor session may acknowledge a lid lock. No
+    # user-controlled command, PID file or environment is run as root.
+    try:
+        uid = pwd.getpwnam("dev").pw_uid
+    except KeyError:
+        raise OSError("Missing dev account")
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(7)
+        client.connect(f"\0x230-kiosk-lock-{uid}")
+        _, peer, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        if peer != uid or client.recv(1) != b"1":
+            raise OSError("Screen lock not confirmed")
+
+
 def suspend(lid, mode):
     # Give a briefly closed lid time to reopen. A wakeup between the final
     # switch check and entering sleep cancels the request in the kernel.
     time.sleep(0.5)
+    if DESKTOP.is_file():
+        if not closed(lid):
+            return
+        lock_session()
     wakeups = POWER / "wakeup_count"
     count = wakeups.read_text() if wakeups.exists() else None
     if not closed(lid):

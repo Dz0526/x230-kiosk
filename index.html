@@ -15,6 +15,7 @@
   <script src="assets/terminal.js" defer></script>
   <script src="assets/brightness.js" defer></script>
   <script src="assets/power.js" defer></script>
+  <script src="assets/quick.js" defer></script>
   <script src="assets/updates.js" defer></script>
 </head>
 <body>
@@ -30,6 +31,9 @@
         <span id="battery-level">—%</span>
         <svg class="bolt" viewBox="0 0 12 20" aria-hidden="true"><path d="M7 0 0 11h5l-1 9 8-12H7Z"/></svg>
         <span id="battery-state"></span>
+      </button>
+      <button type="button" id="quick" title="クイック設定" aria-label="クイック設定" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
       </button>
       <button type="button" id="wallpaper" title="富士山の壁紙に切り替え" aria-label="富士山の壁紙に切り替え">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -72,7 +76,7 @@
     </header>
 
     <div class="scene">
-      <time id="clock"></time>
+      <button type="button" id="clock-open" aria-haspopup="dialog" title="クイック設定"><time id="clock"></time></button>
       <span id="date"></span>
     </div>
 
@@ -109,6 +113,88 @@
       <span><kbd>F11</kbd>全画面</span>
     </footer>
   </main>
+
+  <dialog id="quick-dialog" aria-labelledby="quick-title" closedby="none">
+    <div class="heading">
+      <button type="button" id="quick-back" aria-label="クイック設定に戻る" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+      </button>
+      <h2 id="quick-title" tabindex="-1" autofocus>クイック設定</h2>
+      <button type="button" id="quick-close" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <section id="quick-main">
+      <div class="quick-tiles">
+        <button id="quick-wifi" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0"/><circle cx="12" cy="19" r="1"/></svg>
+          <span>Wi-Fi<small id="quick-network">接続先を確認</small></span>
+        </button>
+        <button id="quick-lock" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>
+          <span>画面ロック<small id="quick-key">Super + L</small></span>
+        </button>
+        <button id="quick-android" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17a10 10 0 0 1 20 0H2Zm5-9L5 4m12 4 2-4M8 13h.2m7.6 0h.2"/></svg>
+          <span>Android<small>Waydroid</small></span>
+        </button>
+        <button data-open="battery" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="17" height="12" rx="3"/><path d="M22 10v4m-10-5-3 3h3l-3 3"/></svg>
+          <span>電池・電源<small id="quick-charge"></small></span>
+        </button>
+      </div>
+      <div class="quick-line">
+        <button data-open="brightness" type="button" aria-label="明るさの詳細" title="明るさの詳細">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        </button>
+        <input type="range" id="quick-light" min="5" max="100" aria-label="画面の明るさ" disabled>
+        <output for="quick-light" id="quick-light-value">—</output>
+      </div>
+      <div class="quick-line">
+        <button id="quick-mute" type="button" aria-label="ミュート" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="silent" d="m17 10 5 5m0-5-5 5"/></svg>
+        </button>
+        <input type="range" id="quick-sound" min="0" max="100" aria-label="音量" disabled>
+        <output for="quick-sound" id="quick-sound-value">—</output>
+      </div>
+      <div class="quick-actions">
+        <button type="button" id="quick-theme">表示モード</button>
+        <button type="button" id="quick-wallpaper">壁紙</button>
+        <button type="button" data-open="updates">更新</button>
+        <button type="button" data-open="power">電源</button>
+      </div>
+    </section>
+    <section id="quick-networks" hidden>
+      <div class="quick-actions">
+        <button type="button" id="wifi-radio" disabled>Wi-Fi</button>
+        <button type="button" id="wifi-scan">再検索</button>
+        <button type="button" id="wifi-manage">詳細設定</button>
+      </div>
+      <p id="wifi-hint"></p>
+      <div id="wifi-list" class="quick-list"></div>
+    </section>
+    <section id="quick-apps" hidden>
+      <dl id="android-status"></dl>
+      <div class="quick-actions">
+        <button type="button" id="android-open" disabled>Android を開く</button>
+        <button type="button" id="android-files" hidden>APK を追加</button>
+        <button type="button" id="android-refresh">再確認</button>
+        <button type="button" id="android-stop" hidden>停止</button>
+      </div>
+      <p id="android-hint"></p>
+      <div id="android-list" class="quick-list"></div>
+    </section>
+    <section id="quick-packages" hidden>
+      <p>Downloads または「ダウンロード」にある、提供元を確認済みの APK だけを選んでください。</p>
+      <div id="apk-list" class="quick-list"></div>
+      <p id="apk-selection"></p>
+      <div class="quick-actions">
+        <button type="button" id="apk-cancel">キャンセル</button>
+        <button type="button" id="apk-install" hidden>インストール</button>
+      </div>
+    </section>
+    <p id="quick-notice" role="status"></p>
+  </dialog>
 
   <dialog id="system-dialog" aria-labelledby="system-title" closedby="none">
     <div class="heading">

@@ -239,6 +239,89 @@ disable_lid() {
     echo 'Lid suspend disabled.'
 }
 
+enable_desktop() {
+    [ -x "$base/kiosk.py" ] && [ "$(id -u dev)" -gt 0 ] || fail 'Install the dev kiosk first.'
+    case "$(LC_ALL=C passwd -S dev | awk '{print $2}')" in
+        P|PS) ;;
+        *) fail 'Set and test the dev password on tty2 first: passwd dev' ;;
+    esac
+    if [ "$(pwd -P)" != "$base" ]; then
+        if [ -e "$base/device-enabled" ]; then
+            for file in kiosk.py session.py install.sh; do
+                cmp -s "$file" "$base/$file" || fail 'Receive the signed device update and reboot first.'
+            done
+        else
+            install_updates
+            if [ -f "$base/lid.py" ]; then install -m644 lid.py "$base/"; fi
+        fi
+    fi
+    if [ -e "$base/lid.py" ]; then
+        grep -q 'lock_session' "$base/lid.py" || fail 'Update the lid service before enabling desktop mode.'
+    fi
+    command -v nmcli >/dev/null && command -v nmtui >/dev/null || fail 'Install NetworkManager with nmtui first.'
+    if ! command -v sway >/dev/null || ! command -v swaylock >/dev/null ||
+       ! command -v foot >/dev/null || ! command -v amixer >/dev/null || [ ! -f /etc/pam.d/swaylock ]; then
+        emerge --ask --getbinpkg gui-wm/sway '>=gui-apps/swaylock-1.8[pam]' gui-apps/foot media-sound/alsa-utils
+    fi
+    for tool in sway swaymsg swaylock foot amixer; do
+        command -v "$tool" >/dev/null || fail "Missing $tool"
+    done
+    [ -s /etc/pam.d/swaylock ] && swaylock --help 2>&1 | grep -q -- '--ready-fd' ||
+        fail 'Install swaylock with PAM and --ready-fd support.'
+    touch "$base/desktop-enabled"
+    echo 'Desktop enabled. Reboot and test Super+L before relying on lid lock.'
+    [ -e "$base/lid.py" ] || echo 'Lid suspend not installed. Manual lock only.'
+}
+
+android_check() {
+    echo 'Waydroid readiness (no changes)'
+    uname -rm
+    for path in "$base/desktop-enabled" /usr/bin/waydroid /etc/init.d/waydroid /var/lib/waydroid/waydroid.cfg; do
+        if [ -e "$path" ]; then echo "OK $path"; else echo "Missing $path"; fi
+    done
+    if [ -r /proc/config.gz ]; then
+        zcat /proc/config.gz | grep -E 'CONFIG_(ANDROID_BINDER_IPC|ANDROID_BINDERFS|MEMFD_CREATE|NF_TABLES|PSI)(=| )' || :
+    elif [ -r "/boot/config-$(uname -r)" ]; then
+        grep -E 'CONFIG_(ANDROID_BINDER_IPC|ANDROID_BINDERFS|MEMFD_CREATE|NF_TABLES|PSI)(=| )' "/boot/config-$(uname -r)" || :
+    else
+        echo 'Kernel configuration unavailable. Check CONFIG_ANDROID_BINDER_IPC, ANDROID_BINDERFS and MEMFD_CREATE.'
+    fi
+    if grep -qw binder /proc/filesystems || modprobe -n binder_linux >/dev/null 2>&1; then
+        echo 'Binder built in or module available'
+    else
+        echo 'Binder not detected'
+    fi
+    df -h /var
+}
+
+enable_android() {
+    [ -f "$base/desktop-enabled" ] || fail 'Enable desktop mode first.'
+    grep -qw binder /proc/filesystems || modprobe -n binder_linux >/dev/null 2>&1 ||
+        fail 'Binder unavailable. Run install.sh android-check and verify the running kernel.'
+    if [ ! -x /usr/bin/waydroid ]; then
+        [ -d /var/db/repos/guru/app-containers/waydroid ] ||
+            fail 'Check that GURU provides app-containers/waydroid on this machine.'
+        package_rule package.accept_keywords 'app-containers/waydroid ~amd64' x230-waydroid
+        emerge --ask --getbinpkg app-containers/waydroid
+    fi
+    [ -x /etc/init.d/waydroid ] || fail 'Missing the Waydroid OpenRC service.'
+    if [ ! -s /var/lib/waydroid/waydroid.cfg ]; then waydroid init -s VANILLA; fi
+    if ! rc-service waydroid status >/dev/null 2>&1; then rc-service waydroid start; fi
+    if [ ! -L /etc/runlevels/default/waydroid ]; then
+        rc-update add waydroid default
+        touch "$base/waydroid-enabled"
+    fi
+    echo 'Waydroid service ready. Open Android from Quick Settings.'
+}
+
+disable_android() {
+    if [ -f "$base/waydroid-enabled" ]; then
+        if [ -L /etc/runlevels/default/waydroid ]; then rc-update del waydroid default; fi
+        rm -f "$base/waydroid-enabled"
+    fi
+    echo 'Kept Android data and packages. Reboot to finish.'
+}
+
 device_state=/var/lib/x230-device
 device_tool=/usr/local/sbin/x230-device
 device_service=/etc/init.d/x230-device
@@ -285,6 +368,11 @@ disable_auto() {
 }
 
 case ${1:-install} in
+    desktop) enable_desktop; exit 0 ;;
+    disable-desktop) rm -f "$base/desktop-enabled"; echo 'Reboot to use Cage without screen locking.'; exit 0 ;;
+    android-check) android_check; exit 0 ;;
+    android) enable_android; exit 0 ;;
+    disable-android) disable_android; exit 0 ;;
     auto) enable_auto; exit 0 ;;
     disable-auto) disable_auto; exit 0 ;;
     system) enable_system; exit 0 ;;
@@ -311,6 +399,8 @@ cp -p "$tab" "$tmp"
 case ${1:-install} in
     disable)
         sed "s|:respawn:$base/tty1 |:respawn:|" "$tab" > "$tmp"
+        rm -f "$base/desktop-enabled"
+        if [ -f "$base/waydroid-enabled" ]; then disable_android; fi
         if [ -f "$base/device-enabled" ]; then disable_auto; fi
         if [ -f "$base/system_info.py" ]; then disable_system; fi
         if [ -f "$base/terminal.py" ]; then disable_terminal; fi
@@ -323,7 +413,7 @@ case ${1:-install} in
         exit 0
         ;;
     install) ;;
-    *) fail 'Usage: install.sh [disable|auto|disable-auto|updates|system|disable-system|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
+    *) fail 'Usage: install.sh [disable|desktop|disable-desktop|android-check|android|disable-android|auto|disable-auto|updates|system|disable-system|terminal|disable-terminal|lid|disable-lid|brightness|disable-brightness|power|disable-power]' ;;
 esac
 
 for tool in python3 cage dbus-run-session rc-update; do

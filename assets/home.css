@@ -552,3 +552,64 @@ header #battery:not(:hover) { border: 0; background: transparent; }
   #system-dialog { padding: 14px; }
   .system-tabs button, .system-row button, .system-row select { font-size: 13px; padding: 0 7px; }
 }
+
+#clock-open { height: auto; color: inherit; text-shadow: inherit; background: none; }
+#clock { text-shadow: inherit; }
+#quick-dialog { width: min(422px, 94%); max-height: 92vh; font-size: 14px; border-radius: 23px; }
+#quick-dialog .heading { margin-bottom: 16px; }
+#quick-dialog h2 { font-size: 19px; }
+.quick-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-bottom: 16px; }
+.quick-tiles button, .quick-list button, .quick-actions button {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0 13px;
+}
+.quick-tiles button, .quick-list button {
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 600;
+  gap: 12px;
+  height: 68px;
+}
+.quick-tiles svg { flex: none; width: 23px; height: 23px; color: var(--focus); }
+#quick-dialog span { min-width: 0; }
+#quick-dialog small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.quick-tiles small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#quick-dialog button[data-active="true"] {
+  background: color-mix(in srgb, var(--focus) 19%, var(--page));
+  border-color: color-mix(in srgb, var(--focus) 52%, transparent);
+}
+#quick-dialog button:hover:enabled { background: var(--hover); }
+.quick-line { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.quick-line input { flex: 1; min-width: 0; margin: 0; accent-color: var(--focus); }
+.quick-line output { min-width: 45px; text-align: right; font-variant-numeric: tabular-nums; }
+#quick-mute[aria-pressed="true"] .waves, #quick-mute[aria-pressed="false"] .silent { display: none; }
+#quick-mute[aria-pressed="true"] { color: var(--focus); background: var(--hover); }
+.quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.quick-actions button { flex: auto; border-radius: 20px; font-size: 13px; }
+.quick-list { display: grid; gap: 6px; }
+.quick-list button { width: 100%; height: auto; min-height: 56px; padding-block: 9px; overflow-wrap: anywhere; }
+.quick-list button::after { content: '›'; margin-left: auto; color: var(--focus); font-size: 18px; }
+.quick-list button[data-active="true"]::after { content: '✓'; }
+#quick-dialog p { font-size: 13px; line-height: 1.6; margin: 12px 0; overflow-wrap: anywhere; }
+#quick-dialog p:empty { display: none; }
+#quick-dialog #quick-notice { color: var(--focus); margin-bottom: 0; }
+#android-status { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+#android-status dt { color: var(--muted); }
+#android-status dd { text-align: right; margin: 0; }
+@media (max-width: 810px) {
+  header { gap: 6px; }
+}
+@media (max-width: 575px) {
+  header { flex-wrap: wrap; }
+  #wallpaper, #theme { display: none; }
+}
+@media (max-width: 435px) {
+  header { gap: 3px; }
+  #quick-dialog { padding: 14px; }
+  .quick-tiles button { gap: 7px; padding-inline: 8px; font-size: 13px; }
+  .quick-tiles svg { width: 18px; }
+}
+
+.quick-line input:focus-visible { outline: 2px solid var(--focus); border-radius: 12px; }

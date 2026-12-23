@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 
 const menus = [
+  ['quick', 'quick-dialog', 'quick-close'],
   ['battery', 'system-dialog', 'system-close'],
   ['terminal', 'terminal-dialog', 'terminal-close'],
   ['power', 'power-dialog', 'power-close'],

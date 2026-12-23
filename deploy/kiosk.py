@@ -5,11 +5,15 @@ import fcntl
 import hashlib
 import http.client
 import io
+import json
 import os
 from pathlib import Path
 import pwd
 import re
+import select
 import shutil
+import socket
+import struct
 import ssl
 import subprocess
 import sys
@@ -258,6 +262,107 @@ class UpdateServer(LocalServer):
         return 200, self.updates.status(check=path == "/check")
 
 
+# Sway is opt-in. Keep the existing Chrome profile, login and recovery VT.
+# The fixed config never interpolates a window title, network or browser URL.
+SWAY = """swaybg_command -
+default_border none
+workspace_layout tabbed
+focus_follows_mouse no
+bindsym Mod1+Tab focus next
+bindsym Mod1+Shift+Tab focus prev
+bindsym Mod4+l exec /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py lock
+bindsym XF86AudioRaiseVolume exec /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py louder
+bindsym XF86AudioLowerVolume exec /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py quieter
+bindsym --no-repeat XF86AudioMute exec /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py mute
+for_window [app_id="^x230-wifi$"] floating enable, resize set 720 440, move position center
+exec /usr/bin/python3 -I /usr/local/lib/x230-kiosk/kiosk.py frontend
+"""
+
+
+def run_sway(browser):
+    with tempfile.TemporaryDirectory(dir=os.environ["XDG_RUNTIME_DIR"]) as directory:
+        config = Path(directory) / "sway.conf"
+        config.write_text(SWAY)
+        return subprocess.call(["sway", "-c", config],
+                               env=dict(os.environ, X230_BROWSER=json.dumps(browser)))
+
+
+class Locker:
+    """Only acknowledge the compositor's ready notification, never process startup."""
+    def __init__(self):
+        self.mutex = threading.Lock()
+        self.process = None
+
+    def lock(self):
+        with self.mutex:
+            if self.process is not None and self.process.poll() is None:
+                return True
+            read_fd, write_fd = os.pipe()
+            with os.fdopen(read_fd, "rb") as reader:
+                with os.fdopen(write_fd, "wb"):
+                    child = subprocess.Popen(
+                        ["swaylock", "-C", "/dev/null", "-c", "17102f", "-e", "-F",
+                         "--indicator-idle-visible", "--ready-fd", str(write_fd)],
+                        pass_fds=(write_fd,), stdin=subprocess.DEVNULL)
+                threading.Thread(target=child.wait, daemon=True).start()
+                if (select.select([reader], [], [], 5)[0] and reader.read(1) == b"\n"
+                        and child.poll() is None):
+                    self.process = child
+                    return True
+                return False
+
+    def listen(self, listener):
+        # A separate channel lets lid-close lock even during a Wi-Fi scan.
+        while True:
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return
+            with client:
+                try:
+                    _, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                    if uid in (0, os.getuid()) and self.lock():
+                        client.sendall(b"1")
+                except OSError:
+                    pass
+
+
+def lock_address():
+    return f"\0x230-kiosk-lock-{os.getuid()}"
+
+
+def graphical(action):
+    if action == "sway":
+        return run_sway(sys.argv[2:])
+    if action == "lock":
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(7)
+            client.connect(lock_address())
+            return 0 if client.recv(1) == b"1" else 1
+    if action in ("louder", "quieter", "mute"):
+        from session import audio
+        if action == "mute":
+            audio("mute")
+        else:
+            level = audio()["percent"] + (5 if action == "louder" else -5)
+            audio(str(max(0, min(100, level))))
+        return 0
+
+    # Only this child inherits Sway's real WAYLAND_DISPLAY and session bus.
+    try:
+        from session import QuickServer
+        browser = json.loads(os.environ.pop("X230_BROWSER"))
+        locker = Locker()
+        with socket.socket(socket.AF_UNIX) as listener:
+            listener.bind(lock_address())
+            listener.listen(4)
+            threading.Thread(target=locker.listen, args=(listener,), daemon=True).start()
+            with serve(DATA / "quick-session.js", QuickServer, locker.lock):
+                return subprocess.call(browser)
+    finally:
+        subprocess.run(["swaymsg", "exit"], timeout=4)
+
+
 def run_session():
     updates = Updates()
     config = DATA / "update-session.js"
@@ -268,6 +373,14 @@ def run_session():
         services.enter_context(serve(config, UpdateServer, updates))
         local = (pwd.getpwuid(os.getuid()).pw_name == "dev" and
                  os.isatty(0) and os.ttyname(0) == "/dev/tty1")
+        env.pop("X230_DESKTOP", None)
+        if local and (BASE / "desktop-enabled").is_file():
+            if b"X230_DESKTOP" not in launcher.read_bytes():
+                raise SystemExit("Desktop mode requires an updated launcher. Run kiosk.py update as dev on tty2.")
+            env["X230_DESKTOP"] = "1"
+        elif local:
+            from session import QuickServer
+            services.enter_context(serve(DATA / "quick-session.js", QuickServer))
         if local and (BASE / "system_info.py").is_file():
             from system_info import Boot, SystemServer
             boot = Boot(DATA, SESSION_START)
@@ -312,6 +425,8 @@ def main():
         raise SystemExit("Run the session as dev")
     os.umask(0o077)
     DATA.mkdir(parents=True, exist_ok=True)
+    if len(sys.argv) > 1 and sys.argv[1] in ("sway", "frontend", "lock", "louder", "quieter", "mute"):
+        sys.exit(graphical(sys.argv[1]))
     if len(sys.argv) > 1:
         manage(sys.argv[1])
         return
