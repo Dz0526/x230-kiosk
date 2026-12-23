@@ -56,6 +56,16 @@ chmod +x "$d"/rc-*
 cat > "$d/emerge" <<'EMERGE'
 #!/bin/sh
 set -eu
+if [ "${3:-}" = gui-wm/sway ]; then
+    test "$#" = 6
+    test "$1 $2" = '--ask --getbinpkg'
+    test "$4" = '>=gui-apps/swaylock-1.8[pam]'
+    test "$6" = media-sound/alsa-utils
+    test -f "/tmp/gentoo/$5/Manifest"
+    echo "$5" > /tmp/foot-atom
+    echo test > /etc/pam.d/swaylock
+    exit 0
+fi
 if [ "$*" = '--ask --getbinpkg >=sys-power/tlp-1.9' ]; then
     grep -Fx 'sys-power/tlp -ppd -rdw' /etc/portage/package.use/x230-system
     ln -s /bin/true /usr/sbin/tlp
@@ -70,6 +80,7 @@ ln -s /bin/true /usr/sbin/tmux
 EMERGE
 cat > "$d/portageq" <<'QUERY'
 #!/bin/sh
+if [ "$*" = 'get_repo_path / gentoo' ]; then echo /tmp/gentoo; exit 0; fi
 test "$*" = 'has_version / >=sys-power/tlp-1.9' && test -x /usr/sbin/tlp
 QUERY
 # Only UID 0 is mapped in this user namespace. Validate the intended inbox
@@ -138,8 +149,16 @@ printf '#!/bin/sh\necho --ready-fd\n' > /usr/sbin/swaylock
 chmod +x /usr/sbin/swaylock
 for tool in sway swaymsg amixer foot nmcli nmtui; do ln -s /bin/true /usr/sbin/$tool; done
 mkdir /etc/pam.d
-echo test > /etc/pam.d/swaylock
+# Exercise the actual emerge arguments before and after Gentoo's category move.
+mkdir -p /tmp/gentoo/gui-apps/foot /tmp/gentoo/gui-terms/foot
+touch /tmp/gentoo/gui-apps/foot/Manifest
 ./install.sh desktop
+grep -Fx gui-apps/foot /tmp/foot-atom
+./install.sh disable-desktop
+rm /etc/pam.d/swaylock /tmp/foot-atom
+mv /tmp/gentoo/gui-apps/foot/Manifest /tmp/gentoo/gui-terms/foot/Manifest
+./install.sh desktop
+grep -Fx gui-terms/foot /tmp/foot-atom
 /test/install.sh desktop
 test -f desktop-enabled
 ./install.sh android-check

@@ -70,7 +70,9 @@ wget --ca-certificate=/usr/local/lib/x230-kiosk/server.crt -O desktop.tgz URL &&
   sh x230-setup/install.sh desktop
 ```
 
-不足していればPortageで [Sway](https://packages.gentoo.org/packages/gui-wm/sway)、[swaylock（PAM有効）](https://packages.gentoo.org/packages/gui-apps/swaylock)、[foot](https://packages.gentoo.org/packages/gui-apps/foot)、alsa-utilsの導入を確認します。`Desktop enabled.` が出たら、作業を保存して再起動します。既存のChromeプロファイルは引き継ぎます。新しいsudo権限は追加しません。
+不足していればPortageで [Sway](https://packages.gentoo.org/packages/gui-wm/sway)、[swaylock（PAM有効）](https://packages.gentoo.org/packages/gui-apps/swaylock)、[foot](https://packages.gentoo.org/packages/gui-terms/foot)、alsa-utilsの導入を確認します。`Desktop enabled.` が出たら、作業を保存して再起動します。既存のChromeプロファイルは引き継ぎます。新しいsudo権限は追加しません。
+
+古いインストーラーで `gui-apps/foot` が見つからない場合は、[Gentooのカテゴリ移動](https://github.com/gentoo/gentoo/blob/master/profiles/updates/4Q-2026)に対応した本体設定を受信し、再起動してから `sh /usr/local/lib/x230-kiosk/install.sh desktop` を再実行します。修正版はX230のリポジトリに合わせて `gui-terms/foot` と旧カテゴリを選び分けます。
 
 - **画面ロック** はクイック設定の「画面ロック」か `Super+L`（Windowsキー＋L）です。紫の画面で **devのパスワードを入力してEnter** を押します。最初に手動で解除を試してください。タブを閉じても解除できません。ChromeとAndroidは `Alt+Tab` で切り替えます。
 - **蓋を閉じたとき** は下記の `x230-lid` 導入済みの場合に限り、[swaylockのロック完了通知](https://man.archlinux.org/man/swaylock.1)を受け取ってからスリープします。閉じてもロックを確認できない場合や、Chrome終了後でセッションがない場合はスリープを見送ります。バッグに入れる前にスリープを確認してください。ロック対象はTTY1のSwayセッションです。TTY2などのコンソールはログアウトしておきます。**再起動後の自動ログインはそのまま**です。

@@ -261,7 +261,14 @@ enable_desktop() {
     command -v nmcli >/dev/null && command -v nmtui >/dev/null || fail 'Install NetworkManager with nmtui first.'
     if ! command -v sway >/dev/null || ! command -v swaylock >/dev/null ||
        ! command -v foot >/dev/null || ! command -v amixer >/dev/null || [ ! -f /etc/pam.d/swaylock ]; then
-        emerge --ask --getbinpkg gui-wm/sway '>=gui-apps/swaylock-1.8[pam]' gui-apps/foot media-sound/alsa-utils
+        # Gentoo moved foot to gui-terms in 4Q-2026. Older local trees
+        # still need the previous category until their next sync.
+        foot_atom=gui-terms/foot
+        if repo=$(portageq get_repo_path / gentoo) &&
+           [ ! -f "$repo/$foot_atom/Manifest" ] && [ -f "$repo/gui-apps/foot/Manifest" ]; then
+            foot_atom=gui-apps/foot
+        fi
+        emerge --ask --getbinpkg gui-wm/sway '>=gui-apps/swaylock-1.8[pam]' "$foot_atom" media-sound/alsa-utils
     fi
     for tool in sway swaymsg swaylock foot amixer; do
         command -v "$tool" >/dev/null || fail "Missing $tool"
