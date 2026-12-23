@@ -101,16 +101,76 @@ class Updates(unittest.TestCase):
         self.launch()
         self.assertEqual(path.stat().st_mtime_ns, unchanged)
 
-    def test_new_tab_skips_in_use_custom_or_invalid_preferences(self):
+    def test_new_tab_repairs_stale_local_lock_without_removing_it(self):
         path = self.chrome / "Default/Preferences"
         path.parent.mkdir(parents=True)
+        original = b'{"session":{"restore_on_startup":1}}'
+        path.write_bytes(original)
         lock = self.chrome / "SingletonLock"
-        lock.symlink_to("host-123")
-        for data in (b'{}', b'{"newtab_page_location_override":"https://example.org/"}', b'{'):
+        owner = f"{os.uname().nodename}-99999999"  # Outside Linux's PID range.
+        lock.symlink_to(owner)
+        self.launch()
+        self.assertEqual(os.readlink(lock), owner)
+        self.assertEqual(json.loads(path.read_bytes()), {
+            "session": {"restore_on_startup": 1},
+            "newtab_page_location_override": (self.data / "current/index.html").as_uri(),
+        })
+        self.assertEqual(path.with_name("Preferences.before-x230-tabs").read_bytes(), original)
+
+    def test_new_tab_repairs_chrome_defaults_after_profile_switch(self):
+        key = "newtab_page_location_override"
+        url = (self.data / "current/index.html").as_uri()
+        profiles = {"Default": "", "Profile 1": "chrome://newtab/",
+                    "Profile 2": "chrome://new-tab-page/", "Profile 3": None}
+        for name, value in profiles.items():
+            path = self.chrome / name / "Preferences"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({key: value}))
+        (self.chrome / "Local State").write_text('{"profile":{"last_used":"Profile 1"}}')
+        (self.chrome / "Profile 4").mkdir()
+        (self.data / "Preferences").write_bytes(b'{}')
+        (self.chrome / "Profile 5").symlink_to(self.data)
+        (self.chrome / "Profile 6").mkdir()
+        (self.chrome / "Profile 6/Preferences").write_bytes(b'{')
+        (self.chrome / "Guest Profile").mkdir()
+        (self.chrome / "Guest Profile/Preferences").write_bytes(b'{}')
+        self.launch()
+        for name in profiles:
+            self.assertEqual(json.loads((self.chrome / name / "Preferences").read_bytes()), {key: url})
+        self.assertFalse((self.chrome / "Profile 4/Preferences").exists())
+        self.assertEqual((self.data / "Preferences").read_bytes(), b'{}')
+        self.assertEqual((self.chrome / "Profile 6/Preferences").read_bytes(), b'{')
+        self.assertEqual((self.chrome / "Guest Profile/Preferences").read_bytes(), b'{}')
+        path = self.chrome / "Default/Preferences"
+        path.write_text(json.dumps({key: "chrome://newtab/"}))
+        self.launch()
+        self.assertEqual(json.loads(path.read_bytes()), {key: url})
+        self.assertEqual(json.loads(path.with_name("Preferences.before-x230-tabs").read_bytes()), {key: ""})
+
+    def test_new_tab_skips_in_use_or_unknown_locks(self):
+        path = self.chrome / "Default/Preferences"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'{}')
+        lock = self.chrome / "SingletonLock"
+        host = os.uname().nodename
+        for owner in (f"{host}-{os.getpid()}", f"{host}-unknown", f"other-{host}-99999999"):
+            lock.symlink_to(owner)
+            self.launch()
+            self.assertEqual(path.read_bytes(), b'{}')
+            self.assertEqual(os.readlink(lock), owner)
+            lock.unlink()
+        lock.touch()
+        self.launch()
+        self.assertEqual(path.read_bytes(), b'{}')
+        self.assertFalse(path.with_name("Preferences.before-x230-tabs").exists())
+
+    def test_new_tab_skips_custom_or_invalid_preferences(self):
+        path = self.chrome / "Default/Preferences"
+        path.parent.mkdir(parents=True)
+        for data in (b'{"newtab_page_location_override":"https://example.org/"}', b'{'):
             path.write_bytes(data)
             self.launch()
             self.assertEqual(path.read_bytes(), data)
-            lock.unlink(missing_ok=True)
         self.assertFalse(path.with_name("Preferences.before-x230-tabs").exists())
 
     def enroll(self):

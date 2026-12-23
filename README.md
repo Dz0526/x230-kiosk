@@ -368,12 +368,16 @@ X230本体で `Alt+F2` を押し、TTY2に一般ユーザーでログインし�
 起動時に開くタブは[Chromeの「起動時」設定](https://support.google.com/chrome/answer/95314?hl=ja)に従います。「前回開いていたページを開く」を選ぶと、復元したタブにランチャーがホームを追加することはありません。作業中のページだけを復元したいときは、ホームのタブを閉じてから終了してください。「新しいタブページを開く」を選ぶとX230ホームで起動します。
 
 - アプリをクリックするか、ホームで各タイルの数字キーを押すと同じタブで開きます。別のタブで開くには `Ctrl` を押しながらクリックします。
-- `Ctrl+T` またはタブバーの「＋」で、新しいタブにX230ホームを開きます。LAN更新でこの機能を受け取った場合は、一度Chromeを完全に終了してから `dev` で起動し直すと反映されます。
+- `Ctrl+T` またはタブバーの「＋」で、新しいタブにX230ホームを開きます。LAN更新で受け取ったら、作業を保存して「再起動して更新」を選んでください。Chromeを完全に終了し、TTY1で `dev` にログインし直しても反映できます。
 - `Alt+←` で戻り、`Alt+→` で進みます。`Alt+Home` でどのページからでもホームに戻れます。`F11` で全画面の表示を切り替えます。
 - `/` で検索欄に移動します。検索語を送信するとGoogleで検索します。開発サーバーのアドレスには `http://` または `https://` を付けてください。パスワードや接続トークンは入力しないでください。
 - 右上の風景ボタンでGentooの壁紙と富士山のドット絵を切り替えます。太陽・月ボタンでそれぞれのライトモードとダークモードを選べます。
 
-新しいタブには[Chromiumの内部設定](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) `newtab_page_location_override` を使用します。ランチャーは専用のChromeデータ内で最後に使用したプロファイルだけを対象にし、使用中や設定済みの場合は変更しません。既存の設定を変更する前に、同じフォルダに `Preferences.before-x230-tabs` を保存します。拡張機能や管理ポリシーによっては新しいタブの表示が異なる場合があります。
+### 新しいタブがChromeの標準画面になる場合
+
+まず `Alt+Home` でX230ホームに戻り、更新メニューの「今すぐ確認」を押します。起動スクリプトの変更は再起動後に反映されます。それでも標準画面になる場合は、`chrome://extensions` で新しいタブを変更する拡張機能、`chrome://policy` で `NewTabPageLocation` の有無を確認してください。自動起動版では `grep 'X230 new tab' ~/.local/share/x230-kiosk/session.log` で今回の起動時に設定を変更したか、見送った理由を確認できます。設定が既に正しい場合は出力されません。
+
+ランチャーは起動前に、専用データ内の通常プロファイル（`Default` と `Profile 数字`）の[新しいタブの設定](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) `newtab_page_location_override` を確認します。未設定・空欄・Chrome標準のURLならX230ホームに戻し、独自のURLと起動時のタブ復元設定は維持します。既存の設定を初めて変更する前に、同じフォルダに `Preferences.before-x230-tabs` を保存します。[Chromeのロック](https://github.com/chromium/chromium/blob/main/chrome/browser/process_singleton_posix.cc)が残っているときは、そのPCの該当プロセスが既に終了していると確認できた場合だけ設定を変更します。ランチャーはロックを削除しません。
 
 ### ログイン
 

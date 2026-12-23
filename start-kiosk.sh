@@ -60,23 +60,39 @@ url = Path(sys.argv[1]).as_uri()
 root = Path(sys.argv[2])
 lock = root / "SingletonLock"
 
-def configure_new_tab():
-    # --homepage controls Alt+Home only. Keep new tabs local to this profile.
-    if root.is_symlink() or os.path.lexists(lock):
-        return
-    state = root / "Local State"
-    profile = "Default"
-    if state.is_file():
-        profile = json.loads(state.read_bytes()).get("profile", {}).get("last_used", profile)
-    if not re.fullmatch(r"Default|Profile [0-9]+", profile):
-        return
-    path = root / profile / "Preferences"
+def profile_busy():
+    # Chrome's lock is a hostname-PID symlink. Only ignore a dead local
+    # owner after an unclean shutdown. Leave lock cleanup to Chrome.
+    try:
+        owner = os.readlink(lock)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    host, _, pid = owner.rpartition("-")
+    if host != os.uname().nodename or not re.fullmatch(r"[1-9][0-9]{0,8}", pid):
+        return True
+    try:
+        os.kill(int(pid), 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True
+    return True
+
+def configure_new_tab(path):
+    # --homepage controls Alt+Home only. Preserve custom new-tab URLs.
     if path.parent.is_symlink() or path.is_symlink():
         return
     old = path.read_bytes() if path.exists() else None
     prefs = json.loads(old) if old is not None else {}
     key = "newtab_page_location_override"
-    if not isinstance(prefs, dict) or key in prefs:
+    if not isinstance(prefs, dict) or prefs.get(key) == url:
+        return
+    current = prefs.get(key)
+    defaults = ("", "chrome://newtab", "chrome://newtab/", "chrome://new-tab-page", "chrome://new-tab-page/")
+    if current is not None and (not isinstance(current, str) or current.strip() not in defaults):
+        print("X230 new tab: kept custom setting in", path.parent.name, file=sys.stderr)
         return
     prefs[key] = url
     path.parent.mkdir(exist_ok=True)
@@ -88,11 +104,35 @@ def configure_new_tab():
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         staged = Path(tmp) / "Preferences"
         staged.write_text(json.dumps(prefs, separators=(",", ":"), allow_nan=False))
-        if not os.path.lexists(lock) and (path.read_bytes() if path.exists() else None) == old:
+        if not profile_busy() and (path.read_bytes() if path.exists() else None) == old:
             staged.replace(path)
+            print("X230 new tab: configured", path.parent.name, file=sys.stderr)
+
+def configure_profiles():
+    if root.is_symlink() or profile_busy():
+        print("X230 new tab: profile in use or lock unrecognized", file=sys.stderr)
+        return
+    state = root / "Local State"
+    profile = "Default"
+    if state.is_file():
+        profile = json.loads(state.read_bytes()).get("profile", {}).get("last_used", profile)
+    # Chrome may reopen several profiles or switch after sign-in. Only
+    # create Preferences for the selected profile in the kiosk data dir.
+    allowed = re.compile(r"Default|Profile [0-9]+")
+    if not allowed.fullmatch(profile):
+        return
+    names = {p.name for p in root.iterdir() if allowed.fullmatch(p.name)}
+    for name in names | {profile}:
+        path = root / name / "Preferences"
+        if name != profile and not path.is_file():
+            continue
+        try:
+            configure_new_tab(path)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            print("X230 new tab setting skipped:", name, exc, file=sys.stderr)
 
 try:
-    configure_new_tab()
+    configure_profiles()
 except (OSError, ValueError, TypeError, AttributeError) as exc:
     print("X230 new tab setting skipped:", exc, file=sys.stderr)
 print(url)
