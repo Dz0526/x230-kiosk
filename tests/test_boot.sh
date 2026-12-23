@@ -66,6 +66,25 @@ if [ "${3:-}" = gui-wm/sway ]; then
     echo test > /etc/pam.d/swaylock
     exit 0
 fi
+if [ "$*" = '--ask --getbinpkg app-containers/waydroid' ]; then
+    cd /etc/portage
+    test "$(cat package.accept_keywords/x230-waydroid)" = 'app-containers/waydroid ~amd64'
+    test "$(cat package.accept_keywords/x230-waydroid-deps)" = 'dev-python/gbinder::guru ~amd64
+dev-libs/gbinder::guru ~amd64
+dev-libs/libglibutil::guru ~amd64'
+    grep -Fx 'x11-libs/gtk+:3 introspection wayland' package.use/x230-waydroid
+    grep -Fx 'sys-libs/libcap static-libs' package.use/x230-waydroid
+    if [ -e /run/pipewire ]; then
+        test ! -e package.use/x230-waydroid-audio
+    else
+        grep -Fx 'media-libs/libpulse X' package.use/x230-waydroid-audio
+        grep -Fx 'media-plugins/alsa-plugins pulseaudio' package.use/x230-waydroid-audio
+    fi
+    ln -sf /bin/true /etc/init.d/waydroid
+    printf '#!/bin/sh\ntest "$*" = "init -s VANILLA" && touch /run/waydroid-init\n' > /usr/sbin/waydroid
+    chmod +x /usr/sbin/waydroid
+    exit 0
+fi
 if [ "$*" = '--ask --getbinpkg >=sys-power/tlp-1.9' ]; then
     grep -Fx 'sys-power/tlp -ppd -rdw' /etc/portage/package.use/x230-system
     ln -s /bin/true /usr/sbin/tlp
@@ -81,6 +100,7 @@ EMERGE
 cat > "$d/portageq" <<'QUERY'
 #!/bin/sh
 if [ "$*" = 'get_repo_path / gentoo' ]; then echo /tmp/gentoo; exit 0; fi
+if [ "$*" = 'has_version / media-video/pipewire[sound-server]' ]; then test -f /run/pipewire; exit; fi
 test "$*" = 'has_version / >=sys-power/tlp-1.9' && test -x /usr/sbin/tlp
 QUERY
 # Only UID 0 is mapped in this user namespace. Validate the intended inbox
@@ -162,8 +182,27 @@ grep -Fx gui-terms/foot /tmp/foot-atom
 /test/install.sh desktop
 test -f desktop-enabled
 ./install.sh android-check
+ln -s /bin/true /usr/sbin/modprobe
 if ./install.sh android; then exit 1; fi
 test ! -f waydroid-enabled
+# Retry after the old installer wrote its keyword file and hit masked gbinder.
+kw=/etc/portage/package.accept_keywords
+mkdir -p /var/db/repos/guru/app-containers/waydroid "$kw"
+echo 'app-containers/waydroid ~amd64' > "$kw/x230-waydroid"
+echo custom > "$kw/x230-waydroid-deps"
+if ./install.sh android; then exit 1; fi
+grep -Fx custom "$kw/x230-waydroid-deps"
+rm "$kw/x230-waydroid-deps"
+touch /run/pipewire
+./install.sh android
+test -f /run/waydroid-init
+test -f waydroid-enabled
+test -L /etc/runlevels/default/waydroid
+rm /run/pipewire /run/waydroid-init
+./install.sh android
+test -f /run/waydroid-init
+./install.sh disable-android
+test ! -L /etc/runlevels/default/waydroid
 ./install.sh disable-desktop
 test ! -f desktop-enabled
 cmp /tmp/installed /etc/inittab

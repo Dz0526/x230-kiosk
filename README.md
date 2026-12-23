@@ -97,7 +97,15 @@ sh install.sh android-check
 sh install.sh android
 ```
 
-未導入の場合は `app-containers/waydroid ~amd64` を専用の `package.accept_keywords/x230-waydroid` に追加し、`emerge --ask --getbinpkg` で導入内容を確認します。追加のUSEフラグやキーワードが必要な場合はPortageの表示を確認します。初期化されていなければ `waydroid init -s VANILLA` でGoogle Playなしのイメージを取得します。OpenRCの `waydroid` サービスを起動・自動起動に登録します。Androidのユーザーセッションはホームから必要なときだけ起動します。
+以前のインストーラーで `dev-python/gbinder` が `masked by: ~amd64 keyword` になった場合は、ホームの更新メニューで「今すぐ確認」を押します。「本体設定」に「再起動で反映」と表示されたら再起動し、TTY2のrootで `sh /usr/local/lib/x230-kiosk/install.sh android` を再実行します。前回作成された `x230-waydroid` はそのまま使えます。
+
+Waydroidが未導入の場合、インストーラーは次の設定を `/etc/portage/` に追加してから、`emerge --ask --getbinpkg` で導入内容を確認します。同名のファイルに別の設定があれば上書きせず停止します。インストールを中止しても追加した設定は残ります。
+
+- `package.accept_keywords/x230-waydroid` で `app-containers/waydroid ~amd64` を許可します。`x230-waydroid-deps` でGURUの `dev-python/gbinder`、`dev-libs/gbinder`、`dev-libs/libglibutil` にも `~amd64` を許可します。
+- `package.use/x230-waydroid` でGTK 3の `introspection wayland` とLXCに必要なlibcapの `static-libs` を有効にします。
+- 音声サーバーとして使えるPipeWireもPulseAudioデーモンも未導入の場合だけ、`package.use/x230-waydroid-audio` でlibpulseの `X` とalsa-pluginsの `pulseaudio` を有効にします。
+
+初期化されていなければ `waydroid init -s VANILLA` でGoogle Playなしのイメージを取得します。OpenRCの `waydroid` サービスを起動・自動起動に登録します。Androidのユーザーセッションはホームから必要なときだけ起動します。
 
 1. rootからログアウトして `Alt+F1` で戻り、「クイック設定」→「Android」→「Android を開く」を押します。初回は少し待ち、`Alt+Tab` でChromeに戻って「再確認」を押します。
 2. [Waydroidが対応するAPK](https://docs.waydro.id/usage/install-and-run-android-applications) を信頼できる配布元から `dev` の `~/Downloads` または `~/ダウンロード` に保存します。X230はx86_64です。ARM専用やGoogle Play開発者サービスが必要なアプリは動作しないことがあります。

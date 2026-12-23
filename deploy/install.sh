@@ -309,6 +309,21 @@ enable_android() {
         [ -d /var/db/repos/guru/app-containers/waydroid ] ||
             fail 'Check that GURU provides app-containers/waydroid on this machine.'
         package_rule package.accept_keywords 'app-containers/waydroid ~amd64' x230-waydroid
+        # Keep the single-line rule from earlier attempts intact. Only the
+        # released GURU bindings and their two libraries need testing keywords.
+        package_rule package.accept_keywords 'dev-python/gbinder::guru ~amd64
+dev-libs/gbinder::guru ~amd64
+dev-libs/libglibutil::guru ~amd64' x230-waydroid-deps
+        # GTK needs Wayland and LXC links against the static libcap on amd64.
+        package_rule package.use 'x11-libs/gtk+:3 introspection wayland
+sys-libs/libcap static-libs' x230-waydroid
+        # The minimal OpenRC profile resolves Waydroid's audio dependency
+        # through PulseAudio. Leave existing sound servers alone.
+        if ! portageq has_version / 'media-video/pipewire[sound-server]' &&
+           ! portageq has_version / media-sound/pulseaudio-daemon; then
+            package_rule package.use 'media-libs/libpulse X
+media-plugins/alsa-plugins pulseaudio' x230-waydroid-audio
+        fi
         emerge --ask --getbinpkg app-containers/waydroid
     fi
     [ -x /etc/init.d/waydroid ] || fail 'Missing the Waydroid OpenRC service.'
